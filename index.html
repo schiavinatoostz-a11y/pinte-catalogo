@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Catálogo · Pinte por Números</title>
+<style>
+/* VOICE: ferramenta de trabalho, direta. IDEA: mesa de luz do ilustrador. PICTURE: a prévia do desenho grande.
+   COLOUR: branco, tinta #1b1f23, verde do app #1f8a3b. TYPE: system-ui. LAYOUT: coluna única, prévia no topo do bloco. */
+:root{color-scheme:light;--acc:#1f8a3b;--acc2:#e6f4ea;--bg:#eef1f3;--ink:#1b1f23;--mut:#69707a;--card:#fff;--line:#e1e5e8;--red:#d93025}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+header{background:#fff;border-bottom:1px solid var(--line);padding:14px max(4vw,16px);display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header h1{font-size:20px;margin:0;flex:1}
+.logo{width:36px;height:36px;border-radius:10px;flex:none}
+.wrap{max-width:880px;margin:0 auto;padding:18px max(4vw,14px) 60px}
+.card{background:var(--card);border-radius:18px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.07);margin-bottom:16px}
+h2{font-size:18px;margin:0 0 12px}
+.lbl{font-size:13px;font-weight:700;color:var(--mut);margin:14px 0 6px}
+input[type=text],input[type=password],select{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font-size:16px}
+input:focus,select:focus,button:focus-visible{outline:3px solid #9fd3ad;outline-offset:1px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:13px;background:var(--acc);color:#fff;font-weight:700}
+.btn.alt{background:#eef1f3;color:var(--ink)}
+.btn.red{background:#fde8e6;color:var(--red)}
+.btn:disabled{opacity:.5;cursor:default}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:150px;border:2px dashed #c7cdd2;border-radius:16px;text-align:center;color:var(--mut);padding:18px;cursor:pointer}
+.drop.over{border-color:var(--acc);background:var(--acc2)}
+.drop b{color:var(--ink);font-size:17px}
+.seg{display:flex;background:#eef1f3;border-radius:12px;padding:3px;margin-bottom:8px}
+.seg button{flex:1;padding:9px 4px;border-radius:10px;font-size:14px;font-weight:600;color:var(--mut)}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.pv{position:relative;background:#f4f6f7;border-radius:14px;display:flex;justify-content:center;min-height:300px}
+.pv img{max-width:100%;max-height:62vh;display:block;border-radius:10px;background:#fff}
+.pvload{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:10px;background:rgba(255,255,255,.85);border-radius:14px;font-weight:600}
+.pvload.on{display:flex}
+.opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.opts button{border:2px solid var(--line);border-radius:12px;padding:9px 6px;text-align:center;min-height:56px}
+.opts button.on{border-color:var(--acc);background:var(--acc2)}
+.opts b{display:block;font-size:15px}.opts small{color:var(--mut);font-size:12px;display:block;line-height:1.25}
+.spin{width:24px;height:24px;border-radius:50%;border:4px solid #dfe8e2;border-top-color:var(--acc);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.msg{margin-top:10px;font-size:15px;min-height:22px}
+.msg.ok{color:var(--acc)}.msg.err{color:var(--red)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chips button{padding:8px 14px;border-radius:20px;background:#eef1f3;font-weight:600;font-size:14px;min-height:38px}
+.chips button.on{background:var(--ink);color:#fff}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.item{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.item img{width:100%;aspect-ratio:3/4;object-fit:cover;background:#f4f6f7;display:block}
+.item .in{padding:8px;display:flex;flex-direction:column;gap:6px}
+.item input,.item select{padding:8px 10px;font-size:14px;border-radius:9px}
+.item .acts{display:flex;gap:6px}
+.item .acts button{flex:1;min-height:36px;border-radius:9px;font-size:13px;font-weight:700;background:#eef1f3}
+.item .acts button.del{background:#fde8e6;color:var(--red)}
+.empty{color:var(--mut);text-align:center;padding:30px 10px}
+.small{font-size:13px;color:var(--mut)}
+details summary{cursor:pointer;font-weight:700;font-size:18px;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details[open] summary{margin-bottom:6px}
+.stat{display:inline-block;font-size:13px;font-weight:700;padding:3px 9px;border-radius:8px;background:var(--acc2);color:var(--acc);margin-left:8px;vertical-align:middle}
+.stat.off{background:#fde8e6;color:var(--red)}
+@media(max-width:520px){.opts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <svg class="logo" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#1f8a3b"/><path d="M8 34 L20 14 L28 26 L32 20 L40 34Z" fill="#ffca28"/><circle cx="34" cy="13" r="5" fill="#ff7043"/></svg>
+  <h1>Catálogo do Pinte por Números</h1>
+</header>
+<div class="wrap">
+
+  <details class="card" id="cfgBox">
+    <summary>Conexão com o GitHub <span class="stat off" id="cfgStat">não configurado</span></summary>
+    <p class="small">Fica salvo só neste navegador. O token precisa de permissão de leitura e escrita em "Contents" no repositório do catálogo.</p>
+    <div class="row">
+      <div><div class="lbl">Usuário do GitHub</div><input type="text" id="cUser" autocomplete="off" spellcheck="false"></div>
+      <div><div class="lbl">Repositório do catálogo</div><input type="text" id="cRepo" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <div class="lbl">Token de acesso</div><input type="password" id="cTok" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn" id="cSave">Salvar e testar</button></div>
+    <div class="msg" id="cMsg"></div>
+  </details>
+
+  <section class="card">
+    <h2>Publicar desenho novo</h2>
+    <label class="drop" id="drop"><input type="file" id="file" accept="image/*" hidden>
+      <b>Escolher imagem</b><span>ou arraste a imagem aqui</span></label>
+    <div id="editor" hidden>
+      <div class="seg" id="tabs" style="margin-top:14px"><button data-v="page" class="on">Prévia do desenho</button><button data-v="orig">Imagem original</button></div>
+      <div class="pv"><img id="pvImg" alt="Prévia"><div class="pvload" id="pvLoad"><div class="spin"></div>Gerando prévia…</div></div>
+      <div class="lbl">Detalhe</div><div class="opts" id="lvOpts"></div>
+      <div class="lbl">Linhas do desenho</div><div class="opts" id="lnOpts"></div>
+      <div class="row">
+        <div><div class="lbl">Nome</div><input type="text" id="name" maxlength="40"></div>
+        <div><div class="lbl">Categoria</div><select id="cat"></select></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+        <button class="btn" id="pub">Publicar no app</button><button class="btn alt" id="cancel">Cancelar</button>
+      </div>
+      <div class="msg" id="pMsg"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Desenhos publicados <span class="small" id="count"></span></h2>
+    <div class="chips" id="filter"></div>
+    <div class="list" id="list"><div class="empty">Configure a conexão para ver o catálogo.</div></div>
+    <div class="msg" id="lMsg"></div>
+  </section>
+</div>
+
+<script src="core.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const CATS = [['animes', 'Animes'], ['herois', 'Heróis'], ['desenhos', 'Desenhos'], ['outros', 'Outros']];
+const catName = k => (CATS.find(c => c[0] === k) || [k, k])[1];
+const qs = new URLSearchParams(location.search);
+const API = qs.get('api') || 'https://api.github.com';      // ?api= só para testes
+
+/* ---------- configuração ---------- */
+const store = {get:k => { try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }, set:(k, v) => { try{ localStorage.setItem(k, v); }catch(e){} }};
+const cfg = {user:store.get('pbn_user'), repo:store.get('pbn_repo') || 'pinte-catalogo', tok:store.get('pbn_tok')};
+$('#cUser').value = cfg.user; $('#cRepo').value = cfg.repo; $('#cTok').value = cfg.tok;
+if (!cfg.user || !cfg.tok) $('#cfgBox').open = true;
+const rawBase = () => (qs.get('raw') || `https://raw.githubusercontent.com/${cfg.user}/${cfg.repo}/main/`);
+function msg(el, t, kind){ const m = $(el); m.textContent = t; m.className = 'msg' + (kind ? ' ' + kind : ''); }
+
+/* ---------- API do GitHub ---------- */
+async function gh(path, opt = {}){
+  const r = await fetch(`${API}/repos/${encodeURIComponent(cfg.user)}/${encodeURIComponent(cfg.repo)}/contents/${path}`, {
+    ...opt, headers:{'Authorization':'Bearer ' + cfg.tok, 'Accept':'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28', ...(opt.body ? {'Content-Type':'application/json'} : {})}});
+  if (r.status === 404) return null;
+  if (!r.ok){ let t = ''; try{ t = (await r.json()).message || ''; }catch(e){} throw new Error(r.status + (t ? ': ' + t : '')); }
+  return r.json();
+}
+const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
+async function putFile(path, bytes, message, sha){ return gh(path, {method:'PUT', body:JSON.stringify({message, content:b64(bytes), branch:'main', ...(sha ? {sha} : {})})}); }
+async function delFile(path, message){ const f = await gh(path); if (f && f.sha) await gh(path, {method:'DELETE', body:JSON.stringify({message, sha:f.sha, branch:'main'})}); }
+async function loadCatalog(){
+  const f = await gh('catalogo.json');
+  if (!f) return {cat:{versao:1, itens:[]}, sha:null};
+  return {cat:JSON.parse(new TextDecoder().decode(unb64(f.content))), sha:f.sha};
+}
+async function saveCatalog(cat, sha, message){
+  cat.atualizado = Date.now();
+  return putFile('catalogo.json', new TextEncoder().encode(JSON.stringify(cat, null, 1)), message, sha);
+}
+// lê, aplica a mudança e grava; se alguém mudou no meio, tenta de novo
+async function editCatalog(fn, message){
+  for (let k = 0; k < 3; k++){
+    const {cat, sha} = await loadCatalog(); fn(cat);
+    try{ await saveCatalog(cat, sha, message); return cat; }catch(e){ if (!/409|422/.test(e.message) || k === 2) throw e; }
+  }
+}
+
+$('#cSave').onclick = async () => {
+  cfg.user = $('#cUser').value.trim(); cfg.repo = $('#cRepo').value.trim() || 'pinte-catalogo'; cfg.tok = $('#cTok').value.trim();
+  store.set('pbn_user', cfg.user); store.set('pbn_repo', cfg.repo); store.set('pbn_tok', cfg.tok);
+  msg('#cMsg', 'Testando…');
+  try{ await loadCatalog(); msg('#cMsg', 'Conectado.', 'ok'); setStat(true); $('#cfgBox').open = false; refresh(); }
+  catch(e){ msg('#cMsg', 'Não consegui conectar (' + e.message + '). Confira usuário, repositório e token.', 'err'); setStat(false); }
+};
+function setStat(ok){ const s = $('#cfgStat'); s.textContent = ok ? 'conectado' : 'não configurado'; s.classList.toggle('off', !ok); }
+
+/* ---------- novo desenho ---------- */
+let src = null, level = 'medio', lines = 2, auto = 2, tab = 'page', job = 0, cache = null, seed = 0;
+function opts(box, items, cur, pick, autoKey){
+  box.innerHTML = '';
+  for (const [k, v] of items){ const b = document.createElement('button'); b.type = 'button'; if (String(k) === String(cur)) b.className = 'on';
+    const t = document.createElement('b'); t.textContent = v.name; const s = document.createElement('small'); s.textContent = String(k) === String(autoKey) ? 'recomendado' : v.info;
+    b.append(t, s); b.onclick = () => pick(k); box.append(b); }
+}
+function renderOpts(){
+  opts($('#lvOpts'), Object.entries(LEVELS), level, k => { level = k; renderOpts(); preview(); });
+  opts($('#lnOpts'), Object.entries(LINES), lines, k => { lines = +k; renderOpts(); preview(); }, auto);
+}
+$('#cat').innerHTML = CATS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+const key = () => level + '|' + lines;
+async function compute(){
+  if (cache && cache.key === key()) return cache.r;
+  const r = await imageToProject(src.canvas, LEVELS[level], seed, null, lines, 26);
+  cache = {key:key(), r, page:previewPage(r).toDataURL('image/jpeg', .9)}; return r;
+}
+async function preview(){
+  const j = ++job; showPv(); $('#pvLoad').classList.add('on'); await wait(30);
+  try{ await compute(); }catch(e){ console.error(e); msg('#pMsg', 'Erro ao gerar a prévia.', 'err'); }
+  if (j === job){ $('#pvLoad').classList.remove('on'); showPv(); }
+}
+function showPv(){ $('#pvImg').src = tab === 'orig' || !cache || cache.key !== key() ? src.preview : cache.page; }
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { tab = b.dataset.v; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); showPv(); });
+
+function openImage(file){
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    src = {canvas:c, preview:c.toDataURL('image/jpeg', .85)}; seed = Math.floor(Math.random() * 1e9); cache = null; tab = 'page';
+    document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.v === 'page'));
+    try{ auto = detectLines(c); }catch(e){ auto = 2; } lines = auto;
+    $('#name').value = (file.name || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 40);
+    $('#editor').hidden = false; msg('#pMsg', ''); renderOpts(); preview();
+    $('#editor').scrollIntoView({behavior:'smooth', block:'start'});
+  };
+  img.onerror = () => msg('#pMsg', 'Não consegui abrir essa imagem.', 'err');
+  img.src = url;
+}
+$('#drop').onclick = e => { if (e.target.id !== 'file') $('#file').click(); };
+$('#file').onchange = e => { const f = e.target.files && e.target.files[0]; if (f) openImage(f); e.target.value = ''; };
+['dragenter', 'dragover'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.remove('over'); }));
+$('#drop').addEventListener('drop', e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) openImage(f); });
+$('#cancel').onclick = () => { src = null; cache = null; job++; $('#editor').hidden = true; };
+
+const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'desenho';
+function jpegBytes(canvas, q){ return new Promise(res => canvas.toBlob(b => b.arrayBuffer().then(a => res(new Uint8Array(a))), 'image/jpeg', q)); }
+function dataUrlBytes(u){ return unb64(u.split(',')[1]); }
+
+$('#pub').onclick = async () => {
+  if (!cfg.user || !cfg.tok){ msg('#pMsg', 'Configure a conexão com o GitHub primeiro.', 'err'); $('#cfgBox').open = true; return; }
+  const name = $('#name').value.trim(); if (!name){ msg('#pMsg', 'Dê um nome ao desenho.', 'err'); $('#name').focus(); return; }
+  const btn = $('#pub'); btn.disabled = true;
+  try{
+    msg('#pMsg', 'Preparando o desenho…'); const r = await compute();
+    const id = slug(name) + '-' + Date.now().toString(36), cat = $('#cat').value;
+    const files = {data:`dados/${id}.pbn`, img:`imagens/${id}.jpg`, thumb:`miniaturas/${id}.jpg`};
+    const pg = previewPage(r, 360);
+    msg('#pMsg', 'Enviando (1 de 4)…'); await putFile(files.data, await packProject(r), 'Desenho ' + name);
+    msg('#pMsg', 'Enviando (2 de 4)…'); await putFile(files.img, dataUrlBytes(r.src), 'Imagem ' + name);
+    msg('#pMsg', 'Enviando (3 de 4)…'); await putFile(files.thumb, await jpegBytes(pg, .85), 'Miniatura ' + name);
+    msg('#pMsg', 'Enviando (4 de 4)…');
+    await editCatalog(c => { c.itens = c.itens || []; c.itens.unshift({id, nome:name, cat, nivel:level, linhas:lines, w:r.w, h:r.h, adicionado:Date.now(), arquivos:files}); }, 'Publica ' + name);
+    msg('#pMsg', `"${name}" publicado em ${catName(cat)}. Aparece no app na próxima vez que ele abrir.`, 'ok');
+    $('#editor').hidden = true; src = null; cache = null; refresh();
+  }catch(e){ console.error(e); msg('#pMsg', 'Erro ao publicar (' + e.message + '). Tente de novo.', 'err'); }
+  btn.disabled = false;
+};
+
+/* ---------- lista ---------- */
+let catalog = null, filter = 'todos';
+function renderFilter(){
+  const box = $('#filter'), items = catalog ? catalog.itens || [] : [];
+  box.innerHTML = '';
+  [['todos', 'Todos'], ...CATS].forEach(([k, v]) => { const b = document.createElement('button'); b.className = k === filter ? 'on' : '';
+    const n = k === 'todos' ? items.length : items.filter(i => i.cat === k).length; b.textContent = `${v} (${n})`;
+    b.onclick = () => { filter = k; renderList(); }; box.append(b); });
+}
+function renderList(){
+  renderFilter();
+  const box = $('#list'), items = (catalog && catalog.itens || []).filter(i => filter === 'todos' || i.cat === filter);
+  $('#count').textContent = catalog ? `· ${(catalog.itens || []).length} no total` : '';
+  box.innerHTML = '';
+  if (!items.length){ box.innerHTML = '<div class="empty">Nenhum desenho aqui ainda.</div>'; return; }
+  for (const it of items){
+    const el = document.createElement('div'); el.className = 'item';
+    const img = document.createElement('img'); img.loading = 'lazy'; img.alt = it.nome; img.src = rawBase() + it.arquivos.thumb;
+    const inn = document.createElement('div'); inn.className = 'in';
+    const nm = document.createElement('input'); nm.type = 'text'; nm.value = it.nome; nm.maxLength = 40; nm.setAttribute('aria-label', 'Nome');
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Categoria'); sel.innerHTML = CATS.map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); sel.value = it.cat;
+    const acts = document.createElement('div'); acts.className = 'acts';
+    const sv = document.createElement('button'); sv.textContent = 'Salvar';
+    const del = document.createElement('button'); del.textContent = 'Apagar'; del.className = 'del';
+    sv.onclick = async () => { sv.disabled = true; msg('#lMsg', 'Salvando…');
+      try{ const nn = nm.value.trim() || it.nome, nc = sel.value;
+        catalog = await editCatalog(c => { const x = (c.itens || []).find(i => i.id === it.id); if (x){ x.nome = nn; x.cat = nc; } }, 'Edita ' + nn);
+        msg('#lMsg', 'Salvo.', 'ok'); renderList(); }catch(e){ msg('#lMsg', 'Erro ao salvar (' + e.message + ').', 'err'); } sv.disabled = false; };
+    let armed = false;
+    del.onclick = async () => {
+      if (!armed){ armed = true; del.textContent = 'Confirmar'; setTimeout(() => { armed = false; del.textContent = 'Apagar'; }, 4000); return; }
+      del.disabled = true; msg('#lMsg', 'Apagando…');
+      try{ catalog = await editCatalog(c => { c.itens = (c.itens || []).filter(i => i.id !== it.id); }, 'Remove ' + it.nome);
+        for (const p of Object.values(it.arquivos)) try{ await delFile(p, 'Remove ' + it.nome); }catch(e){ console.warn(e); }
+        msg('#lMsg', `"${it.nome}" apagado. Some do app na próxima vez que ele abrir.`, 'ok'); renderList(); }
+      catch(e){ msg('#lMsg', 'Erro ao apagar (' + e.message + ').', 'err'); del.disabled = false; } };
+    acts.append(sv, del); inn.append(nm, sel, acts); el.append(img, inn); box.append(el);
+  }
+}
+async function refresh(){
+  if (!cfg.user || !cfg.tok) return;
+  try{ catalog = (await loadCatalog()).cat; setStat(true); renderList(); }
+  catch(e){ msg('#lMsg', 'Não consegui ler o catálogo (' + e.message + ').', 'err'); setStat(false); }
+}
+refresh();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,436 @@
+/* Pinte por Números — conversão de imagem em desenho numerado.
+   Este MESMO arquivo é usado pelo app (assets/www/core.js) e pelo site de administração (catálogo).
+   Se mudar aqui, copie para os dois lugares. */
+'use strict';
+const PBN_CORE_VERSION = 3;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------------- níveis ---------------- */
+const LINES = {
+  0: {name:'Nenhuma', info:'só as divisões'},
+  1: {name:'Leves',   info:'traço clarinho', gam:1.5},
+  2: {name:'Normais', info:'como desenho a lápis', gam:2.2},
+  3: {name:'Fortes',  info:'traço bem marcado', gam:3.4}
+};
+const LEVELS = {
+  facil:   {name:'Fácil',   info:'14 cores · áreas grandes', A:1100, colors:14, minFrac:1/450,  blur:6, maj:3},
+  medio:   {name:'Médio',   info:'22 cores',                 A:1300, colors:22, minFrac:1/1100, blur:5, maj:3},
+  dificil: {name:'Difícil', info:'32 cores · mais detalhes', A:1500, colors:32, minFrac:1/2300, blur:4, maj:2},
+  expert:  {name:'Expert',  info:'44 cores · muito detalhe', A:1700, colors:44, minFrac:1/4000, blur:3, maj:2}
+};
+
+/* ---------------- cor ---------------- */
+function rgb2lab(r, g, b){
+  r /= 255; g /= 255; b /= 255;
+  r = r > 0.04045 ? ((r + 0.055) / 1.055) ** 2.4 : r / 12.92;
+  g = g > 0.04045 ? ((g + 0.055) / 1.055) ** 2.4 : g / 12.92;
+  b = b > 0.04045 ? ((b + 0.055) / 1.055) ** 2.4 : b / 12.92;
+  let x = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, y = r * 0.2126 + g * 0.7152 + b * 0.0722, z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883;
+  const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  x = f(x); y = f(y); z = f(z);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+function rgb2hsl(r, g, b){
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0;
+  if (mx !== mn){ const d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn);
+    h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; }
+  return [h, s, l];
+}
+function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+const lum = c => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+
+/* ---------------- imagem -> pintar por números ---------------- */
+function kmeans(L, n, k, rand){
+  const S = Math.min(n, 14000), idx = new Int32Array(S);
+  for (let i = 0; i < S; i++) idx[i] = n <= S ? i : Math.floor(rand() * n);
+  const C = new Float32Array(k * 3), D = new Float32Array(S).fill(1e12);
+  let f = idx[Math.floor(rand() * S)] * 3; C[0] = L[f]; C[1] = L[f+1]; C[2] = L[f+2];
+  for (let c = 1; c < k; c++){
+    let sum = 0; const p = (c - 1) * 3;
+    for (let s = 0; s < S; s++){ const q = idx[s] * 3, a = L[q] - C[p], b = L[q+1] - C[p+1], d = L[q+2] - C[p+2], dd = a*a + b*b + d*d; if (dd < D[s]) D[s] = dd; sum += D[s]; }
+    let t = rand() * sum, pick = idx[Math.floor(rand() * S)];
+    if (sum > 0) for (let s = 0; s < S; s++){ t -= D[s]; if (t <= 0){ pick = idx[s]; break; } }
+    C[c*3] = L[pick*3]; C[c*3+1] = L[pick*3+1]; C[c*3+2] = L[pick*3+2];
+  }
+  const sums = new Float64Array(k * 3), cnt = new Int32Array(k);
+  for (let it = 0; it < 14; it++){
+    sums.fill(0); cnt.fill(0);
+    for (let s = 0; s < S; s++){
+      const q = idx[s] * 3; let best = 0, bd = 1e18;
+      for (let c = 0; c < k; c++){ const a = L[q] - C[c*3], b = L[q+1] - C[c*3+1], d = L[q+2] - C[c*3+2], dd = a*a + b*b + d*d; if (dd < bd){ bd = dd; best = c; } }
+      sums[best*3] += L[q]; sums[best*3+1] += L[q+1]; sums[best*3+2] += L[q+2]; cnt[best]++;
+    }
+    let moved = 0;
+    for (let c = 0; c < k; c++) if (cnt[c]){ for (let j = 0; j < 3; j++){ const v = sums[c*3+j] / cnt[c]; moved += Math.abs(v - C[c*3+j]); C[c*3+j] = v; } }
+    if (moved < 0.5) break;
+  }
+  return C;
+}
+
+function kmeansW(L, Wt, m, k, rand){
+  const C = new Float32Array(k * 3), D = new Float32Array(m).fill(1e12);
+  let f = Math.floor(rand() * m) * 3; C[0] = L[f]; C[1] = L[f+1]; C[2] = L[f+2];
+  for (let c = 1; c < k; c++){ let sum = 0; const p = (c - 1) * 3;
+    for (let s = 0; s < m; s++){ const q = s * 3, a = L[q] - C[p], b = L[q+1] - C[p+1], d = L[q+2] - C[p+2], dd = a*a + b*b + d*d; if (dd < D[s]) D[s] = dd; sum += D[s] * Wt[s]; }
+    let t = rand() * sum, pick = Math.floor(rand() * m);
+    if (sum > 0) for (let s = 0; s < m; s++){ t -= D[s] * Wt[s]; if (t <= 0){ pick = s; break; } }
+    C[c*3] = L[pick*3]; C[c*3+1] = L[pick*3+1]; C[c*3+2] = L[pick*3+2]; }
+  const sums = new Float64Array(k * 3), wsum = new Float64Array(k);
+  for (let it = 0; it < 16; it++){ sums.fill(0); wsum.fill(0);
+    for (let s = 0; s < m; s++){ const q = s * 3; let best = 0, bd = 1e18;
+      for (let c = 0; c < k; c++){ const a = L[q] - C[c*3], b = L[q+1] - C[c*3+1], d = L[q+2] - C[c*3+2], dd = a*a + b*b + d*d; if (dd < bd){ bd = dd; best = c; } }
+      const w = Wt[s]; sums[best*3] += L[q] * w; sums[best*3+1] += L[q+1] * w; sums[best*3+2] += L[q+2] * w; wsum[best] += w; }
+    let moved = 0;
+    for (let c = 0; c < k; c++) if (wsum[c]) for (let j = 0; j < 3; j++){ const v = sums[c*3+j] / wsum[c]; moved += Math.abs(v - C[c*3+j]); C[c*3+j] = v; }
+    if (moved < 0.3) break; }
+  return C;
+}
+
+function modeFilter(lab, w, h, k, r = 1){
+  const out = new Uint8Array(lab.length), cnt = new Int32Array(k), nb = new Int32Array((2 * r + 1) ** 2);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
+    const self = lab[y*w + x]; if (self === 255){ out[y*w + x] = 255; continue; }
+    let m = 0;
+    for (let dy = -r; dy <= r; dy++){ const yy = y + dy; if (yy < 0 || yy >= h) continue;
+      for (let dx = -r; dx <= r; dx++){ const xx = x + dx; if (xx < 0 || xx >= w) continue; const v = lab[yy*w + xx]; if (v === 255) continue; nb[m++] = v; cnt[v]++; } }
+    let best = self, bc = cnt[self];
+    for (let i = 0; i < m; i++){ const v = nb[i]; if (cnt[v] > bc){ bc = cnt[v]; best = v; } }
+    for (let i = 0; i < m; i++) cnt[nb[i]] = 0;
+    out[y*w + x] = best;
+  }
+  return out;
+}
+
+function components(lab, w, h){
+  const n = w * h, comp = new Int32Array(n).fill(-1), stack = new Int32Array(n), sizes = []; let id = 0;
+  for (let i = 0; i < n; i++){
+    if (comp[i] !== -1 || lab[i] === 255) continue;
+    const L = lab[i]; let sp = 0, sz = 0; stack[sp++] = i; comp[i] = id;
+    while (sp){
+      const p = stack[--sp]; sz++; const x = p % w;
+      if (x > 0 && comp[p-1] === -1 && lab[p-1] === L){ comp[p-1] = id; stack[sp++] = p - 1; }
+      if (x < w - 1 && comp[p+1] === -1 && lab[p+1] === L){ comp[p+1] = id; stack[sp++] = p + 1; }
+      if (p >= w && comp[p-w] === -1 && lab[p-w] === L){ comp[p-w] = id; stack[sp++] = p - w; }
+      if (p + w < n && comp[p+w] === -1 && lab[p+w] === L){ comp[p+w] = id; stack[sp++] = p + w; }
+    }
+    sizes.push(sz); id++;
+  }
+  return {comp, sizes, count:id};
+}
+
+function cleanup(lab, w, h, k, minArea){
+  const n = w * h;
+  for (let it = 0; it < 10; it++){
+    const {comp, sizes, count} = components(lab, w, h);
+    const interior = new Int32Array(count);
+    for (let i = w; i < n - w; i++){ const x = i % w; if (x === 0 || x === w - 1) continue; const c = comp[i];
+      if (comp[i-1] === c && comp[i+1] === c && comp[i-w] === c && comp[i+w] === c) interior[c]++; }
+    const small = new Uint8Array(count); let any = false;
+    for (let c = 0; c < count; c++) if (sizes[c] < minArea || interior[c] < 2){ small[c] = 1; any = true; }
+    if (!any) break;
+    const votes = new Map();
+    const vote = (c, j) => { const cj = comp[j]; if (cj === c) return; let v = votes.get(c); if (!v){ v = new Float32Array(k); votes.set(c, v); } v[lab[j]] += small[cj] ? 0.2 : 1; };
+    for (let i = 0; i < n; i++){ const c = comp[i]; if (!small[c]) continue; const x = i % w;
+      if (x > 0) vote(c, i - 1); if (x < w - 1) vote(c, i + 1); if (i >= w) vote(c, i - w); if (i + w < n) vote(c, i + w); }
+    const nl = new Int16Array(count).fill(-1);
+    for (const [c, v] of votes){ let best = -1, bv = 0; for (let q = 0; q < k; q++) if (v[q] > bv){ bv = v[q]; best = q; } nl[c] = best; }
+    let changed = false;
+    for (let i = 0; i < n; i++){ const t = nl[comp[i]]; if (t >= 0 && t !== lab[i]){ lab[i] = t; changed = true; } }
+    if (!changed) break;
+  }
+}
+
+// média numa janela (2r+1)x(2r+1)
+function boxMean(src, w, h, r){
+  const S = boxSum(src, w, h, r);
+  for (let y = 0; y < h; y++){ const cy = Math.min(y + r, h - 1) - Math.max(y - r, 0) + 1;
+    for (let x = 0; x < w; x++) S[y * w + x] /= cy * (Math.min(x + r, w - 1) - Math.max(x - r, 0) + 1); }
+  return S;
+}
+// esboço a lápis: cinza dividido pelo cinza desfocado (o traço aparece suave e contínuo, sem virar preto e branco)
+function sketchLines(Y, w, h, A, gam){
+  const n = w * h, sk = new Uint8Array(n); if (!gam) return sk;
+  const Yp = boxMean(Y, w, h, 1), r = Math.max(2, Math.round(3 * A / 1300 / 1.15));
+  let B = Yp; for (let k = 0; k < 3; k++) B = boxMean(B, w, h, r);
+  const e = 0.07;
+  for (let i = 0; i < n; i++){ let d = (Yp[i] + e) / (B[i] + e); d = (d - 0.12) / 0.81; d = d < 0 ? 0 : d > 1 ? 1 : d;
+    const v = Math.round((1 - Math.pow(d, gam)) * 255); sk[i] = v < 18 ? 0 : v; }
+  return sk;
+}
+// aumenta o mapa de áreas com bordas lisas (voto suave na vizinhança) e o traço com interpolação
+function upsampleProject(p, f){
+  const w = p.w, h = p.h, W = Math.round(w * f), H = Math.round(h * f), L = p.lab, n = w * h;
+  const lab = new Uint8Array(W * H), sk = p.sk ? new Uint8Array(W * H) : null, bnd = new Uint8Array(n), near = new Uint8Array(n);
+  for (let i = 0; i < n; i++){ const x = i % w, v = L[i];
+    if ((x > 0 && L[i-1] !== v) || (x < w - 1 && L[i+1] !== v) || (i >= w && L[i-w] !== v) || (i + w < n && L[i+w] !== v)) bnd[i] = 1; }
+  for (let i = 0; i < n; i++){ if (!bnd[i]) continue; const x = i % w; near[i] = 1;
+    if (x > 0) near[i-1] = 1; if (x < w - 1) near[i+1] = 1; if (i >= w) near[i-w] = 1; if (i + w < n) near[i+w] = 1; }
+  const votes = new Float32Array(256), used = new Uint8Array(32), S2 = 2 * 1.0 * 1.0;
+  for (let Yy = 0; Yy < H; Yy++){ const sy = (Yy + 0.5) / f - 0.5, iy = Math.min(h - 1, Math.max(0, Math.round(sy)));
+    const y0 = Math.max(0, Math.min(h - 2, Math.floor(sy))), fy = Math.min(1, Math.max(0, sy - y0));
+    for (let X = 0; X < W; X++){ const sx = (X + 0.5) / f - 0.5, ix = Math.min(w - 1, Math.max(0, Math.round(sx))), o = Yy * W + X, ni = iy * w + ix;
+      if (sk){ const x0 = Math.max(0, Math.min(w - 2, Math.floor(sx))), fx = Math.min(1, Math.max(0, sx - x0)), q = y0 * w + x0;
+        sk[o] = Math.round((p.sk[q] * (1 - fx) + p.sk[q+1] * fx) * (1 - fy) + (p.sk[q+w] * (1 - fx) + p.sk[q+w+1] * fx) * fy); }
+      if (!near[ni]){ lab[o] = L[ni]; continue; }
+      let nu = 0;
+      for (let dy = -2; dy <= 2; dy++){ const yy = iy + dy; if (yy < 0 || yy >= h) continue; const ey = (yy - sy) * (yy - sy);
+        for (let dx = -2; dx <= 2; dx++){ const xx = ix + dx; if (xx < 0 || xx >= w) continue;
+          const l = L[yy * w + xx], wt = Math.exp(-(ey + (xx - sx) * (xx - sx)) / S2); if (votes[l] === 0 && nu < 32) used[nu++] = l; votes[l] += wt; } }
+      let best = L[ni], bv = -1; for (let k = 0; k < nu; k++){ const l = used[k]; if (votes[l] > bv){ bv = votes[l]; best = l; } votes[l] = 0; }
+      lab[o] = best; } }
+  return {lab, sk, W, H};
+}
+
+// máximo / mínimo numa janela quadrada (separável)
+function maxMin(src, w, h, r, isMax){
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++){ const o = y * w;
+    for (let x = 0; x < w; x++){ let v = src[o + x]; const a = Math.max(0, x - r), b = Math.min(w - 1, x + r);
+      for (let k = a; k <= b; k++){ const u = src[o + k]; if (isMax ? u > v : u < v) v = u; } tmp[o + x] = v; } }
+  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++){ let v = tmp[y * w + x]; const a = Math.max(0, y - r), b = Math.min(h - 1, y + r);
+    for (let k = a; k <= b; k++){ const u = tmp[k * w + x]; if (isMax ? u > v : u < v) v = u; } out[y * w + x] = v; }
+  return out;
+}
+// componentes 8-conectados de uma máscara: id por pixel, tamanho e caixa de cada um
+function label8(mask, w, h){
+  const n = w * h, id = new Int32Array(n).fill(-1), st = new Int32Array(n), cnt = [], bw = [], bh = []; let c = 0;
+  for (let i = 0; i < n; i++){ if (!mask[i] || id[i] >= 0) continue; let sp = 0, k = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; st[sp++] = i; id[i] = c;
+    while (sp){ const p = st[--sp]; k++; const px = p % w, py = (p / w) | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+      for (let dy = -1; dy <= 1; dy++){ const yy = py + dy; if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++){ const xx = px + dx; if (xx < 0 || xx >= w) continue; const q = yy * w + xx; if (mask[q] && id[q] < 0){ id[q] = c; st[sp++] = q; } } } }
+    cnt.push(k); bw.push(x1 - x0 + 1); bh.push(y1 - y0 + 1); c++; }
+  return {id, cnt, bw, bh, count:c};
+}
+// traço fino do desenho: só o que é estreito e mais escuro que os dois lados (manchas grandes de sombra ficam de fora)
+function thinLines(Y, w, h, A, thick){
+  const n = w * h, r = Math.max(2, Math.round(3 * A / 1300));
+  const close = (rr) => maxMin(maxMin(Y, w, h, rr, true), w, h, rr, false);
+  const c1 = close(r), bh = new Float32Array(n);
+  for (let i = 0; i < n; i++){ let g = (200 - Y[i]) / 60; g = g < 0 ? 0 : g > 1 ? 1 : g; bh[i] = (c1[i] - Y[i]) * g; }
+  if (thick){ const c2 = close(2 * r); for (let i = 0; i < n; i++){ let g = (90 - Y[i]) / 40; g = g < 0 ? 0 : g > 1 ? 1 : g; const v = (c2[i] - Y[i]) * g * 0.85; if (v > bh[i]) bh[i] = v; } }
+  const lo = 16, hi = 38, weak = new Uint8Array(n); for (let i = 0; i < n; i++) weak[i] = bh[i] >= lo ? 1 : 0;
+  let L = label8(weak, w, h); const keep = new Uint8Array(L.count);
+  for (let i = 0; i < n; i++) if (bh[i] >= hi && L.id[i] >= 0) keep[L.id[i]] = 1;
+  const span = c => Math.max(L.bw[c], L.bh[c]);
+  const m = new Uint8Array(n); for (let i = 0; i < n; i++){ const c = L.id[i]; if (c >= 0 && keep[c] && span(c) >= A / 90) m[i] = 1; }
+  // risquinhos curtos em área cheia de risquinhos (textura) somem
+  L = label8(m, w, h); const sh = new Float32Array(n);
+  for (let i = 0; i < n; i++){ const c = L.id[i]; if (c >= 0 && Math.max(L.bw[c], L.bh[c]) < A / 22) sh[i] = 1; }
+  const R = Math.round(A / 40), D = boxSum(sh, w, h, R), area = (2 * R + 1) ** 2;
+  for (let i = 0; i < n; i++) if (sh[i] && D[i] / area > 0.10) m[i] = 0;
+  // emaranhados (chão, pedra, textura): muito traço dentro da própria caixa
+  L = label8(m, w, h);
+  for (let i = 0; i < n; i++){ const c = L.id[i]; if (c < 0) continue; const bw = L.bw[c], bhh = L.bh[c];
+    if (L.cnt[c] / (bw * bhh) > 0.16 && Math.max(bw, bhh) < A / 2.5) m[i] = 0; }
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) if (m[i]){ let v = (bh[i] - lo) / (hi * 1.6 - lo); out[i] = v < 0 ? 0 : v > 1 ? 1 : v; }
+  { // textura tem traços em todas as direções; cabelo e contorno seguem uma direção só
+    const gxx = new Float32Array(n), gyy = new Float32Array(n), gxy = new Float32Array(n), dn = new Float32Array(n);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++){ const i = y * w + x;
+      const gx = (out[i-w+1] + 2 * out[i+1] + out[i+w+1]) - (out[i-w-1] + 2 * out[i-1] + out[i+w-1]);
+      const gy = (out[i+w-1] + 2 * out[i+w] + out[i+w+1]) - (out[i-w-1] + 2 * out[i-w] + out[i-w+1]);
+      gxx[i] = gx * gx; gyy[i] = gy * gy; gxy[i] = gx * gy; }
+    const rb = Math.max(4, Math.round(9 * A / 1300)), blur3 = a => { let t = a; for (let k = 0; k < 3; k++) t = boxSum(t, w, h, rb); return t; };
+    const Jxx = blur3(gxx), Jyy = blur3(gyy), Jxy = blur3(gxy);
+    for (let i = 0; i < n; i++) dn[i] = out[i] > 0.25 ? 1 : 0;
+    const Rd = Math.round(25 * A / 1300), Dd = boxSum(dn, w, h, Rd), ad = (2 * Rd + 1) ** 2, bad = new Uint8Array(n);
+    for (let i = 0; i < n; i++){ if (!m[i]) continue; const tr = Jxx[i] + Jyy[i]; if (tr <= 1e-9) continue;
+      const coh = Math.sqrt((Jxx[i] - Jyy[i]) ** 2 + 4 * Jxy[i] * Jxy[i]) / tr; if (coh < 0.32 && Dd[i] / ad > 0.12) bad[i] = 1; }
+    let Lc = label8(m, w, h); const nb = new Int32Array(Lc.count);
+    for (let i = 0; i < n; i++) if (bad[i]) nb[Lc.id[i]]++;
+    for (let i = 0; i < n; i++){ const c = Lc.id[i]; if (c < 0) continue; const sp = Math.max(Lc.bw[c], Lc.bh[c]);
+      const frac = nb[c] / Lc.cnt[c];
+      if (frac > (sp >= A / 6 ? 0.4 : 0.5) || (bad[i] && bh[i] < hi * 1.8)){ m[i] = 0; out[i] = 0; } }
+    Lc = label8(m, w, h);
+    for (let i = 0; i < n; i++){ const c = Lc.id[i]; if (c < 0) continue; const bw = Lc.bw[c], bhh = Lc.bh[c];
+      if (Math.max(bw, bhh) < A / 40 || (Lc.cnt[c] / (bw * bhh) > 0.22 && Math.max(bw, bhh) < A / 8)){ m[i] = 0; out[i] = 0; } }
+  }
+  // borda suave (anti-serrilhado)
+  const S = boxSum(out, w, h, 1), sk = new Uint8Array(n);
+  for (let y = 0; y < h; y++){ const cy = (y > 0 && y < h - 1) ? 3 : 2;
+    for (let x = 0; x < w; x++){ const i = y * w + x, v = Math.max(out[i], S[i] / (cy * ((x > 0 && x < w - 1) ? 3 : 2)) * 0.9) * 1.15; sk[i] = v >= 1 ? 255 : Math.round(v * 255); } }
+  return sk;
+}
+
+// soma numa janela (2r+1)x(2r+1), separável
+function boxSum(src, w, h, r){
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++){ const o = y * w; let s = 0;
+    for (let x = 0; x <= r && x < w; x++) s += src[o + x];
+    for (let x = 0; x < w; x++){ tmp[o + x] = s; const a = x - r, b = x + r + 1; if (a >= 0) s -= src[o + a]; if (b < w) s += src[o + b]; } }
+  for (let x = 0; x < w; x++){ let s = 0;
+    for (let y = 0; y <= r && y < h; y++) s += tmp[y * w + x];
+    for (let y = 0; y < h; y++){ out[y * w + x] = s; const a = y - r, b = y + r + 1; if (a >= 0) s -= tmp[a * w + x]; if (b < h) s += tmp[b * w + x]; } }
+  return out;
+}
+
+// junta áreas pequenas ou finas demais com a vizinha (sem atravessar as linhas pretas)
+function compStats(lab, w, h, dist){
+  const n = w * h, {comp, sizes, count} = components(lab, w, h);
+    for (let i = 0; i < n; i++){ const c = comp[i]; if (c < 0){ dist[i] = 0; continue; } const x = i % w;
+      const b = (x > 0 && comp[i-1] !== c) || (x < w - 1 && comp[i+1] !== c) || (i >= w && comp[i-w] !== c) || (i < n - w && comp[i+w] !== c);
+      dist[i] = b ? 3 : 60000; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ const i = y * w + x; let d = dist[i]; if (d <= 3) continue;
+      if (x > 0) d = Math.min(d, dist[i-1] + 3); if (y > 0){ d = Math.min(d, dist[i-w] + 3); if (x > 0) d = Math.min(d, dist[i-w-1] + 4); if (x < w - 1) d = Math.min(d, dist[i-w+1] + 4); } dist[i] = d; }
+    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--){ const i = y * w + x; let d = dist[i]; if (d <= 3) continue;
+      if (x < w - 1) d = Math.min(d, dist[i+1] + 3); if (y < h - 1){ d = Math.min(d, dist[i+w] + 3); if (x < w - 1) d = Math.min(d, dist[i+w+1] + 4); if (x > 0) d = Math.min(d, dist[i+w-1] + 4); } dist[i] = d; }
+    const maxD = new Int32Array(count);
+    for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0 && dist[i] > maxD[c]) maxD[c] = dist[i]; }
+    return {comp, sizes, count, maxD};
+}
+const isLiveArea = (size, maxD) => size >= 40 && maxD >= 12;
+// junta áreas vizinhas de cor parecida (degradês viram uma área só)
+function mergeSimilar(lab, w, h, Cn, T){
+  const n = w * h, {comp, sizes, count} = components(lab, w, h);
+  const cl = new Uint8Array(count); for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0) cl[c] = lab[i]; }
+  const adj = Array.from({length:count}, () => new Set());
+  for (let i = 0; i < n; i++){ const c = comp[i]; if (c < 0) continue; const x = i % w;
+    if (x < w - 1){ const d = comp[i+1]; if (d >= 0 && d !== c){ adj[c].add(d); adj[d].add(c); } }
+    if (i + w < n){ const d = comp[i+w]; if (d >= 0 && d !== c){ adj[c].add(d); adj[d].add(c); } } }
+  const dE = (a, b) => { const x = Cn[a*3] - Cn[b*3], y = Cn[a*3+1] - Cn[b*3+1], z = Cn[a*3+2] - Cn[b*3+2]; return Math.sqrt(x*x + y*y + z*z); };
+  const order = [...Array(count).keys()].sort((a, b) => sizes[b] - sizes[a]), grp = new Int32Array(count).fill(-1);
+  for (const c of order){ if (grp[c] >= 0) continue; grp[c] = c; const q = [c];
+    while (q.length){ const u = q.pop(); for (const v of adj[u]) if (grp[v] < 0 && dE(cl[v], cl[c]) < T){ grp[v] = c; q.push(v); } } }
+  for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0) lab[i] = cl[grp[c]]; }
+}
+
+function cleanupArt(lab, w, h, k, minArea){
+  const n = w * h, dist = new Uint16Array(n);
+  for (let it = 0; it < 6; it++){
+    const {comp, sizes, count, maxD} = compStats(lab, w, h, dist);
+    const sIdx = new Int32Array(count).fill(-1); let ns = 0;
+    for (let c = 0; c < count; c++) if (sizes[c] < minArea || maxD[c] < 12) sIdx[c] = ns++;
+    if (!ns) break;
+    const votes = new Float32Array(ns * k);
+    const vote = (si, c, j) => { const cj = comp[j]; if (cj < 0 || cj === c) return; votes[si * k + lab[j]] += sIdx[cj] >= 0 ? 0.2 : 1; };
+    for (let i = 0; i < n; i++){ const c = comp[i]; if (c < 0) continue; const si = sIdx[c]; if (si < 0) continue; const x = i % w;
+      if (x > 0) vote(si, c, i - 1); if (x < w - 1) vote(si, c, i + 1); if (i >= w) vote(si, c, i - w); if (i + w < n) vote(si, c, i + w); }
+    const nl = new Int16Array(count).fill(-1);
+    for (let c = 0; c < count; c++){ const si = sIdx[c]; if (si < 0) continue; let best = -1, bv = 0;
+      for (let q = 0; q < k; q++) if (votes[si * k + q] > bv){ bv = votes[si * k + q]; best = q; } nl[c] = best; }
+    let changed = false;
+    for (let i = 0; i < n; i++){ const c = comp[i]; if (c < 0) continue; const t = nl[c]; if (t >= 0 && t !== lab[i]){ lab[i] = t; changed = true; } }
+    if (!changed) break;
+  }
+}
+
+async function imageToProject(src, lv, seed, step, linesOpt = 2, mergeT = 14){
+  const LN = LINES[linesOpt] || LINES[2];
+  const sc = lv.A / Math.max(src.width, src.height);
+  const w = Math.max(32, Math.round(src.width * sc)), h = Math.max(32, Math.round(src.height * sc)), n = w * h;
+  const cvs = document.createElement('canvas'); cvs.width = w; cvs.height = h;
+  const x = cvs.getContext('2d', {willReadFrequently:true});
+  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data;
+
+  // 1) traço: esboço a lápis
+  step && step('Desenhando as linhas…'); await wait(20);
+  const Y = new Float32Array(n);
+  for (let i = 0; i < n; i++) Y[i] = (0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2]) / 255;
+  const sk = sketchLines(Y, w, h, lv.A, LN.gam), ink = new Uint8Array(n);
+
+  // 2) cores suavizadas sem misturar com as linhas
+  step && step('Separando as cores…'); await wait(20);
+  const M = new Float32Array(n); for (let i = 0; i < n; i++) M[i] = 1 - sk[i] / 255 * 0.85;
+  const SM = boxSum(M, w, h, lv.blur), B = new Uint8Array(n * 3), C = new Float32Array(n);
+  for (let ch = 0; ch < 3; ch++){
+    for (let i = 0; i < n; i++) C[i] = d[i*4+ch] * M[i];
+    const S = boxSum(C, w, h, lv.blur);
+    for (let i = 0; i < n; i++) B[i*3+ch] = SM[i] > 0.01 ? Math.round(S[i] / SM[i]) : d[i*4+ch];
+  }
+  const rand = rng(seed), k = lv.colors, hist = new Int32Array(32768);
+  for (let i = 0; i < n; i++) if (ink[i] < 128) hist[((B[i*3] >> 3) << 10) | ((B[i*3+1] >> 3) << 5) | (B[i*3+2] >> 3)]++;
+  const bins = []; for (let q = 0; q < 32768; q++) if (hist[q]) bins.push(q);
+  const m = Math.max(bins.length, 1), L = new Float32Array(m * 3), Wt = new Float32Array(m);
+  bins.forEach((q, j) => { const l = rgb2lab(((q >> 10) << 3) + 4, (((q >> 5) & 31) << 3) + 4, ((q & 31) << 3) + 4); L[j*3] = l[0]; L[j*3+1] = l[1]; L[j*3+2] = l[2]; Wt[j] = Math.pow(hist[q], 0.6); });
+  const Cn = kmeansW(L, Wt, m, k, rand);
+  const cache = new Int16Array(32768).fill(-1); let lab = new Uint8Array(n);
+  for (let i = 0; i < n; i++){
+    if (ink[i] >= 128){ lab[i] = 255; continue; }
+    const key = ((B[i*3] >> 3) << 10) | ((B[i*3+1] >> 3) << 5) | (B[i*3+2] >> 3); let q = cache[key];
+    if (q < 0){ const l = rgb2lab(((key >> 10) << 3) + 4, (((key >> 5) & 31) << 3) + 4, ((key & 31) << 3) + 4); let bd = 1e18; q = 0;
+      for (let c = 0; c < k; c++){ const a = l[0] - Cn[c*3], b = l[1] - Cn[c*3+1], e = l[2] - Cn[c*3+2], dd = a*a + b*b + e*e; if (dd < bd){ bd = dd; q = c; } }
+      cache[key] = q; }
+    lab[i] = q;
+  }
+  // pixels na beirada das linhas herdam a cor da área vizinha (evita fiozinhos de cor escura grudados no traço)
+  { const orig = lab.slice(); for (let i = 0; i < n; i++) if (ink[i] >= 35 && lab[i] !== 255) lab[i] = 254;
+    for (let pass = 0; pass < 5; pass++){ let left = 0; const nxt = lab.slice();
+      for (let i = 0; i < n; i++){ if (lab[i] !== 254) continue; const xx = i % w; let v = 254;
+        if (xx > 0 && lab[i-1] < 254) v = lab[i-1]; else if (xx < w - 1 && lab[i+1] < 254) v = lab[i+1];
+        else if (i >= w && lab[i-w] < 254) v = lab[i-w]; else if (i + w < n && lab[i+w] < 254) v = lab[i+w];
+        if (v < 254) nxt[i] = v; else left++; }
+      lab = nxt; if (!left) break; }
+    for (let i = 0; i < n; i++) if (lab[i] === 254) lab[i] = orig[i]; }
+  for (let p = 0; p < lv.maj; p++) lab = modeFilter(lab, w, h, k, 2);
+
+  // 3) áreas
+  step && step('Numerando as áreas…'); await wait(20);
+  cleanupArt(lab, w, h, k, Math.max(25, Math.round(n * lv.minFrac)));
+  if (mergeT > 0){ mergeSimilar(lab, w, h, Cn, mergeT); cleanupArt(lab, w, h, k, Math.max(25, Math.round(n * lv.minFrac))); }
+  { // cores que só sobraram em pedacinhos viram a cor mais parecida que tem área de verdade
+    const {comp, sizes, count, maxD} = compStats(lab, w, h, new Uint16Array(n)), liveL = new Uint8Array(k);
+    for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0 && isLiveArea(sizes[c], maxD[c])) liveL[lab[i]] = 1; }
+    const to = new Uint8Array(256); for (let q = 0; q < 256; q++) to[q] = q;
+    for (let q = 0; q < k; q++) if (!liveL[q]){ let bd = 1e18, bq = -1;
+      for (let r2 = 0; r2 < k; r2++) if (liveL[r2]){ const a = Cn[q*3] - Cn[r2*3], b = Cn[q*3+1] - Cn[r2*3+1], e = Cn[q*3+2] - Cn[r2*3+2], dd = a*a + b*b + e*e; if (dd < bd){ bd = dd; bq = r2; } }
+      if (bq >= 0) to[q] = bq; }
+    for (let i = 0; i < n; i++) lab[i] = to[lab[i]];
+  }
+  const sum = new Float64Array(k * 3), cnt = new Int32Array(k);
+  for (let i = 0; i < n; i++){ const q = lab[i]; if (q === 255) continue; sum[q*3] += B[i*3]; sum[q*3+1] += B[i*3+1]; sum[q*3+2] += B[i*3+2]; cnt[q]++; }
+  const used = []; for (let q = 0; q < k; q++) if (cnt[q]) used.push({q, c:[0,1,2].map(j => Math.round(sum[q*3+j] / cnt[q]))});
+  if (!used.length) used.push({q:0, c:[255,255,255]});
+  used.sort((A2, B2) => { const a = rgb2hsl(...A2.c), b = rgb2hsl(...B2.c);
+    const ka = a[1] < .14 ? -1 : Math.floor(a[0] * 12) % 12, kb = b[1] < .14 ? -1 : Math.floor(b[0] * 12) % 12;
+    return ka !== kb ? ka - kb : a[2] - b[2]; });
+  const map = new Uint8Array(256).fill(255); used.forEach((u, i) => map[u.q] = i);
+  for (let i = 0; i < n; i++) lab[i] = map[lab[i]];
+  return {v:3, w, h, lab, sk, lines:linesOpt, pal:used.map(u => u.c), src:cvs.toDataURL('image/jpeg', 0.95)};
+}
+
+function detectLines(src){
+  const sc = Math.min(1, 700 / Math.max(src.width, src.height)), w = Math.max(16, Math.round(src.width * sc)), h = Math.max(16, Math.round(src.height * sc));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', {willReadFrequently:true});
+  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(src, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, Y = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) Y[i] = (0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2]) / 255;
+  const sk = sketchLines(Y, w, h, 700, LINES[2].gam); let k = 0; for (let i = 0; i < sk.length; i++) if (sk[i] > 128) k++;
+  return k / sk.length < 0.03 ? 3 : 2;       // imagem clarinha/pouco traço: linhas fortes
+}
+
+/* ---------------- pacote do catálogo (.pbn) ----------------
+   Desenho já convertido, para o app abrir exatamente igual à prévia aprovada no site. */
+async function gz(bytes, mode){
+  const cs = mode === 'c' ? new CompressionStream('gzip') : new DecompressionStream('gzip');
+  const out = new Response(new Blob([bytes]).stream().pipeThrough(cs));
+  return new Uint8Array(await out.arrayBuffer());
+}
+async function packProject(r){
+  const head = new TextEncoder().encode(JSON.stringify({v:r.v, w:r.w, h:r.h, pal:r.pal, lines:r.lines}));
+  const n = r.w * r.h, buf = new Uint8Array(4 + head.length + n * 2);
+  new DataView(buf.buffer).setUint32(0, head.length); buf.set(head, 4); buf.set(r.lab, 4 + head.length); buf.set(r.sk || new Uint8Array(n), 4 + head.length + n);
+  return gz(buf, 'c');
+}
+async function unpackProject(bytes){
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await gz(bytes, 'd');
+  const hl = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0), head = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + hl)));
+  const n = head.w * head.h, o = 4 + hl;
+  return {...head, lab:bytes.slice(o, o + n), sk:bytes.slice(o + n, o + 2 * n)};
+}
+/* prévia simples da página em branco (usada pelo site) */
+function previewPage(r, maxW = 900){
+  const w = r.w, h = r.h, L = r.lab, sk = r.sk, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'), im = x.createImageData(w, h), d = im.data;
+  for (let i = 0; i < w * h; i++){ const xx = i % w, v = L[i];
+    const e = (xx > 0 && L[i-1] !== v) || (xx < w - 1 && L[i+1] !== v) || (i >= w && L[i-w] !== v) || (i + w < w * h && L[i+w] !== v);
+    let g = e ? 190 : 255; if (sk && sk[i]) g = Math.round(g * (1 - sk[i] / 255) + 30 * sk[i] / 255);
+    d[i*4] = d[i*4+1] = d[i*4+2] = g; d[i*4+3] = 255; }
+  x.putImageData(im, 0, 0);
+  if (w <= maxW) return c;
+  const o = document.createElement('canvas'); o.width = maxW; o.height = Math.round(h * maxW / w);
+  const ox = o.getContext('2d'); ox.imageSmoothingQuality = 'high'; ox.drawImage(c, 0, 0, o.width, o.height); return o;
+}
