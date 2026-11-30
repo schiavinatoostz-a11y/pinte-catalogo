@@ -2,6 +2,21 @@
  "versao": 1,
  "itens": [
   {
+   "id": "goku-mx3x2qvo",
+   "nome": "Goku",
+   "cat": "animes",
+   "nivel": "expert",
+   "linhas": 3,
+   "w": 953,
+   "h": 1700,
+   "adicionado": 1796082388461,
+   "arquivos": {
+    "data": "dados/goku-mx3x2qvo.pbn",
+    "img": "imagens/goku-mx3x2qvo.jpg",
+    "thumb": "miniaturas/goku-mx3x2qvo.jpg"
+   }
+  },
+  {
    "id": "dc1d35891f9100a05df4e3c177b062-mx2lj8do",
    "nome": "Trunks (Futuro)",
    "cat": "animes",
@@ -62,5 +77,5 @@
    }
   }
  ],
- "atualizado": 1796002631239
+ "atualizado": 1796082388461
 }
