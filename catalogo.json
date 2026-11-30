@@ -2,6 +2,21 @@
  "versao": 1,
  "itens": [
   {
+   "id": "dc1d35891f9100a05df4e3c177b062-mx2lj8do",
+   "nome": "dc1d35891f9100a05df4e3c177b062b9",
+   "cat": "animes",
+   "nivel": "medio",
+   "linhas": 3,
+   "w": 601,
+   "h": 1300,
+   "adicionado": 1796002542484,
+   "arquivos": {
+    "data": "dados/dc1d35891f9100a05df4e3c177b062-mx2lj8do.pbn",
+    "img": "imagens/dc1d35891f9100a05df4e3c177b062-mx2lj8do.jpg",
+    "thumb": "miniaturas/dc1d35891f9100a05df4e3c177b062-mx2lj8do.jpg"
+   }
+  },
+  {
    "id": "f5f4d556c4fcad754990a85ae8b8a4-mx2em5ja",
    "nome": "f5f4d556c4fcad754990a85ae8b8a428",
    "cat": "herois",
@@ -47,5 +62,5 @@
    }
   }
  ],
- "atualizado": 1795990924984
+ "atualizado": 1796002542484
 }
