@@ -2,6 +2,21 @@
  "versao": 1,
  "itens": [
   {
+   "id": "vegeta-mx3xawfg",
+   "nome": "Vegeta",
+   "cat": "animes",
+   "nivel": "expert",
+   "linhas": 3,
+   "w": 953,
+   "h": 1700,
+   "adicionado": 1796082777627,
+   "arquivos": {
+    "data": "dados/vegeta-mx3xawfg.pbn",
+    "img": "imagens/vegeta-mx3xawfg.jpg",
+    "thumb": "miniaturas/vegeta-mx3xawfg.jpg"
+   }
+  },
+  {
    "id": "goku-mx3x2qvo",
    "nome": "Goku",
    "cat": "animes",
@@ -77,5 +92,5 @@
    }
   }
  ],
- "atualizado": 1796082388461
+ "atualizado": 1796082777627
 }
