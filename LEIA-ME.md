@@ -4,6 +4,7 @@ Este repositório guarda os desenhos da Biblioteca do app. O app lê o arquivo `
 então desenho publicado aqui aparece no app sem precisar atualizar nada na Play Store.
 
 - `index.html`: o site de administração (publicar, renomear, trocar categoria, apagar)
+- `ia/`: a IA que desenha as linhas (modelo + motor). Precisa estar no repositório para a opção de linhas "IA" funcionar
 - `core.js`: o mesmo código de conversão do app (se o app mudar a conversão, copie o `core.js` novo para cá também)
 - `catalogo.json`: a lista de desenhos (o site cuida dele, não precisa editar à mão)
 - `dados/`, `imagens/`, `miniaturas/`: criados automaticamente pelo site

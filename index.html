@@ -130,6 +130,7 @@ details[open] summary{margin-bottom:6px}
   </section>
 </div>
 
+<script src="ia/ort.wasm.min.js"></script>
 <script src="core.js"></script>
 <script>
 {
@@ -186,7 +187,7 @@ $('#cSave').onclick = async () => {
 function setStat(ok){ const s = $('#cfgStat'); s.textContent = ok ? 'conectado' : 'não configurado'; s.classList.toggle('off', !ok); }
 
 /* ---------- novo desenho ---------- */
-let src = null, level = 'medio', lines = 2, auto = 2, tab = 'page', job = 0, cache = null, seed = 0, lineArt = null, selRegion = -1;
+let src = null, level = 'medio', lines = 9, auto = 9, tab = 'page', job = 0, cache = null, seed = 0, lineArt = null, selRegion = -1;
 function opts(box, items, cur, pick, autoKey){
   box.innerHTML = '';
   for (const [k, v] of items){ const b = document.createElement('button'); b.type = 'button'; if (String(k) === String(cur)) b.className = 'on';
@@ -195,13 +196,21 @@ function opts(box, items, cur, pick, autoKey){
 }
 function renderOpts(){
   opts($('#lvOpts'), Object.entries(LEVELS), level, k => { level = k; renderOpts(); preview(); });
-  opts($('#lnOpts'), Object.entries(LINES), lines, k => { lines = +k; renderOpts(); preview(); }, auto);
+  opts($('#lnOpts'), [[9, {name:'IA', info:'traço de desenhista'}], ...Object.entries(LINES)], lines, k => { lines = +k; renderOpts(); lineUI(); preview(); }, 9);
 }
 $('#cat').innerHTML = CATS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 const key = () => level + '|' + (lineArt ? 'L' + lineArt.id : lines);
 async function compute(){
   if (cache && cache.key === key()) return cache.r;
-  const r = lineArt ? await lineArtProject(lineArt.canvas, src.canvas, LEVELS[level]) : await imageToProject(src.canvas, LEVELS[level], seed, null, lines, 42);
+  let r;
+  if (lineArt) r = await lineArtProject(lineArt.canvas, src.canvas, LEVELS[level]);
+  else if (lines === 9){
+    if (!src.ai){ msg('#pMsg', 'Desenhando as linhas com IA… na primeira vez pode levar até 1 minuto.');
+      try{ src.ai = await aiLineArt(src.canvas, new URL('ia/', location.href).href); msg('#pMsg', ''); }
+      catch(e){ console.error(e); msg('#pMsg', 'A IA de linhas não carregou (' + e.message + '). Usando as linhas normais.', 'err'); lines = 2; renderOpts(); lineUI(); } }
+    r = lines === 9 ? await lineArtProject(src.ai, src.canvas, LEVELS[level], null, true) : await imageToProject(src.canvas, LEVELS[level], seed, null, lines, 42);
+  }
+  else r = await imageToProject(src.canvas, LEVELS[level], seed, null, lines, 42);
   cache = {key:key(), r, page:previewPage(r).toDataURL('image/jpeg', .9), flat:r.v === 5 ? renderFlat(r).toDataURL('image/jpeg', .9) : null, done:r.v === 5 ? r.src : null}; return r;
 }
 async function preview(){
@@ -213,14 +222,14 @@ function showPv(){
   if (!src){ $('#rcBox').hidden = true; return; }
   const ok = cache && cache.key === key(), img = $('#pvImg');
   if (tab === 'orig' || !ok) img.src = src.preview; else if (tab === 'flat' && cache.flat) img.src = cache.flat; else if (tab === 'done' && cache.done) img.src = cache.done; else { if (!cache.page) cache.page = previewPage(cache.r).toDataURL('image/jpeg', .9); img.src = cache.page; }
-  const editing = !!lineArt && tab === 'flat' && ok; img.classList.toggle('pick', editing); $('#rcBox').hidden = !editing;
+  const editing = ok && cache.r.v === 5 && tab === 'flat'; img.classList.toggle('pick', editing); $('#rcBox').hidden = !editing;
 }
 function setTabUI(t){ tab = t; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.v === t)); showPv(); }
 function lineUI(){
-  $('#tabFlat').hidden = !lineArt; $('#tabDone').hidden = !lineArt; $('#laDel').hidden = !lineArt; $('#lnWrap').hidden = !!lineArt;
+  const v5 = !!lineArt || lines === 9; $('#tabFlat').hidden = !v5; $('#tabDone').hidden = !v5; $('#laDel').hidden = !lineArt; $('#lnWrap').hidden = !!lineArt;
   $('#laAdd').textContent = lineArt ? 'Trocar desenho em linhas' : 'Adicionar desenho em linhas';
   $('#laInfo').textContent = lineArt ? 'usando as linhas da IA · ao pintar aparece a imagem original' : 'opcional · feito por IA a partir desta imagem';
-  if (!lineArt && (tab === 'flat' || tab === 'done')) setTabUI('page');
+  if (!v5 && (tab === 'flat' || tab === 'done')) setTabUI('page');
 }
 function loadCanvas(file, max){ return new Promise((res, rej) => { const url = URL.createObjectURL(file), img = new Image();
   img.onload = () => { const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
@@ -230,6 +239,12 @@ function loadCanvas(file, max){ return new Promise((res, rej) => { const url = U
 $('#laAdd').onclick = () => $('#laFile').click();
 $('#laFile').onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !src) return;
   try{ const c = await loadCanvas(f, 2000);
+    { // confere se é mesmo um desenho em linhas (quase tudo branco, sem cor)
+      const t = document.createElement('canvas'), W = 200, H = Math.max(1, Math.round(c.height * 200 / c.width)); t.width = W; t.height = H;
+      const x = t.getContext('2d'); x.drawImage(c, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data; let col = 0, dark = 0, n = W * H;
+      for (let i = 0; i < n; i++){ const r = d[i*4], g = d[i*4+1], b = d[i*4+2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (mx - mn > 40) col++; if (0.299 * r + 0.587 * g + 0.114 * b < 170) dark++; }
+      if (col / n > 0.05 || dark / n > 0.35){ msg('#pMsg', 'Essa imagem não parece um desenho em linhas. Escolha o desenho preto e branco que a IA gerou (linhas pretas em fundo branco), não a imagem colorida.', 'err'); return; } }
     if (Math.abs(c.width / c.height - src.canvas.width / src.canvas.height) > 0.08) msg('#pMsg', 'Atenção: o desenho em linhas tem formato diferente da imagem original; as cores podem sair deslocadas.', 'err');
     else msg('#pMsg', '');
     lineArt = {canvas:c, id:Date.now()}; selRegion = -1; lineUI(); setTabUI('done'); preview(); }
@@ -250,7 +265,7 @@ function applyColor(q){
   $('#rcMsg').textContent = 'Cor trocada. Toque em outra área ou escolha outra cor.';
 }
 $('#pvImg').addEventListener('click', e => {
-  if (!lineArt || tab !== 'flat' || !cache || cache.key !== key()) return;
+  if (tab !== 'flat' || !cache || cache.key !== key() || cache.r.v !== 5) return;
   const r = cache.r, img = $('#pvImg'), rect = img.getBoundingClientRect();
   const x = Math.floor((e.clientX - rect.left) / rect.width * r.w), y = Math.floor((e.clientY - rect.top) / rect.height * r.h);
   if (x < 0 || y < 0 || x >= r.w || y >= r.h) return;
@@ -268,9 +283,9 @@ function openImage(file){
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
     src = {canvas:c, preview:c.toDataURL('image/jpeg', .85)}; seed = Math.floor(Math.random() * 1e9); cache = null; tab = 'page'; lineArt = null; selRegion = -1; lineUI();
     document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.v === 'page'));
-    try{ auto = detectLines(c); }catch(e){ auto = 2; } lines = auto;
+    auto = 9; lines = 9;
     $('#name').value = (file.name || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 40);
-    $('#editor').hidden = false; msg('#pMsg', ''); renderOpts(); preview();
+    $('#editor').hidden = false; msg('#pMsg', ''); renderOpts(); lineUI(); preview();
     $('#editor').scrollIntoView({behavior:'smooth', block:'start'});
   };
   img.onerror = () => msg('#pMsg', 'Não consegui abrir essa imagem.', 'err');

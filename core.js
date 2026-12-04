@@ -495,6 +495,32 @@ function regionLines(ids, W, H, regCol, live, pal){
   return out;
 }
 
+/* ---------------- linhas por IA dentro do site (modelo lineart.onnx + onnxruntime-web) ---------------- */
+let _aiSess = null;
+async function aiSession(base){
+  if (_aiSess) return _aiSess;
+  if (!window.ort) throw new Error('onnxruntime não carregou');
+  ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = base;
+  _aiSess = await ort.InferenceSession.create(base + 'lineart.onnx', {executionProviders:['wasm']});
+  return _aiSess;
+}
+// devolve um canvas (mesmo tamanho da imagem) com as linhas pretas em fundo branco
+async function aiLineArt(src, base, maxSide = 1280){
+  const sess = await aiSession(base), s = Math.min(1, maxSide / Math.max(src.width, src.height));
+  const W = Math.max(8, Math.round(src.width * s / 8) * 8), H = Math.max(8, Math.round(src.height * s / 8) * 8);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', {willReadFrequently:true});
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H).data, n = W * H, inp = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++){ inp[i] = d[i*4] / 255; inp[n + i] = d[i*4+1] / 255; inp[2*n + i] = d[i*4+2] / 255; }
+  const out = (await sess.run({img:new ort.Tensor('float32', inp, [1, 3, H, W])})).line.data;
+  const im = x.createImageData(W, H), o = im.data;
+  for (let i = 0; i < n; i++){ let v = 255 - Math.min(255, Math.max(0, out[i] * 255)); v = Math.min(1, Math.max(0, (v - 18) / 90)); const g = Math.round(255 * (1 - Math.pow(v, 0.8)));
+    o[i*4] = o[i*4+1] = o[i*4+2] = g; o[i*4+3] = 255; }
+  x.putImageData(im, 0, 0);
+  const r = document.createElement('canvas'); r.width = src.width; r.height = src.height; const rx = r.getContext('2d'); rx.imageSmoothingQuality = 'high'; rx.drawImage(c, 0, 0, src.width, src.height);
+  return r;
+}
+
 /* ---------------- modo "desenho em linhas" (linhas prontas feitas por IA) ----------------
    As áreas vêm das linhas; as cores vêm da imagem original (encaixada por cima das linhas). */
 function grayOf(canvas){
@@ -575,17 +601,18 @@ function localWarp(lineG, origG, w, h, al){
 }
 const hueSort = (A, B) => { const a = rgb2hsl(...A), b = rgb2hsl(...B);
   const ka = a[1] < .14 ? -1 : Math.floor(a[0] * 12) % 12, kb = b[1] < .14 ? -1 : Math.floor(b[0] * 12) % 12; return ka !== kb ? ka - kb : a[2] - b[2]; };
-async function lineArtProject(lineSrc, origSrc, lv, step){
+async function lineArtProject(lineSrc, origSrc, lv, step, aligned){
   const sc = Math.min(1, 2000 / Math.max(lineSrc.width, lineSrc.height)), w = Math.round(lineSrc.width * sc), h = Math.round(lineSrc.height * sc), n = w * h;
   const mk = (src) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', {willReadFrequently:true});
     x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); return c; };
   const LC = mk(lineSrc), OC = mk(origSrc), lg = grayOf(LC), od = OC.getContext('2d').getImageData(0, 0, w, h).data, og = grayOf(OC);
   step && step('Encaixando as cores…'); await wait(20);
-  const al = alignToLines(lg, og, w, h), lw = localWarp(lg, og, w, h, al);
-  const mx = new Float32Array(n), my = new Float32Array(n), cx0 = w / 2, cy0 = h / 2;
+  const mx = new Float32Array(n), my = new Float32Array(n);
+  if (aligned){ for (let i = 0; i < n; i++){ mx[i] = i % w; my[i] = (i / w) | 0; } }
+  else { const al = alignToLines(lg, og, w, h), lw = localWarp(lg, og, w, h, al), cx0 = w / 2, cy0 = h / 2;
   for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2){ const m = lw(x, y), ddx = m[0] - x, ddy = m[1] - y;
     for (let yy = y; yy < Math.min(h, y + 2); yy++) for (let xx = x; xx < Math.min(w, x + 2); xx++){ const i = yy * w + xx;
-      mx[i] = Math.min(w - 1, Math.max(0, xx + ddx)); my[i] = Math.min(h - 1, Math.max(0, yy + ddy)); } }
+      mx[i] = Math.min(w - 1, Math.max(0, xx + ddx)); my[i] = Math.min(h - 1, Math.max(0, yy + ddy)); } } }
   // foto original moldada ao desenho da IA
   const WC = document.createElement('canvas'); WC.width = w; WC.height = h; const wx = WC.getContext('2d'), wimg = wx.createImageData(w, h), wd = wimg.data;
   for (let i = 0; i < n; i++){ const X = mx[i], Y = my[i], x0 = Math.min(w - 2, X | 0), y0 = Math.min(h - 2, Y | 0), tx = X - x0, ty = Y - y0, q = (y0 * w + x0) * 4;
