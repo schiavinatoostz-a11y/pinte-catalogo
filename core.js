@@ -535,6 +535,44 @@ function alignToLines(lineG, origG, w, h){
     const v = score(P2, s, tx, ty, 2); if (v > b2.v) b2 = {v, s, tx, ty}; }
   return {s:b2.s, tx:b2.tx / P2.W, ty:b2.ty / P2.H};
 }
+// ajuste fino por partes: cada pedaço da foto procura o melhor encaixe nas linhas (campo de deslocamento suave).
+// base(x,y) -> posição na foto (pixels da imagem cheia); devolve uma função refinada.
+function warpLevel(lineG, origG, w, h, base, W, G, R, win, pen){
+  const H = Math.max(8, Math.round(h * W / w)), f = w / W;
+  let a = shrinkTo(lineG, w, h, W, H); for (let i = 0; i < a.length; i++) a[i] = 255 - a[i]; a = boxMean(a, W, H, 1);
+  let b = sobelMag(shrinkTo(origG, w, h, W, H), W, H); b = boxMean(b, W, H, 1);
+  const nrm = v => { let m = 0; for (const t of v) m += t; m /= v.length; let sd = 0; for (let i = 0; i < v.length; i++){ v[i] -= m; sd += v[i] * v[i]; } sd = Math.sqrt(sd / v.length) || 1; for (let i = 0; i < v.length; i++) v[i] /= sd; };
+  nrm(a); nrm(b);
+  const gx = Math.ceil(W / G) + 1, gy = Math.ceil(H / G) + 1, dx = new Float32Array(gx * gy), dy = new Float32Array(gx * gy), conf = new Float32Array(gx * gy);
+  for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++){
+    const px = Math.min(W - 1, i * G), py = Math.min(H - 1, j * G), pts = [];
+    for (let y = Math.max(0, py - win); y < Math.min(H, py + win); y += 2) for (let x = Math.max(0, px - win); x < Math.min(W, px + win); x += 2){
+      const av = a[y * W + x]; if (av <= 0.3) continue; const m = base(x * f, y * f); pts.push(av, m[0] / f, m[1] / f); }
+    let energy = 0; for (let t = 0; t < pts.length; t += 3) energy += pts[t];
+    let best = -1e9, bx = 0, by = 0, zero = 0;
+    for (let oy = -R; oy <= R; oy++) for (let ox = -R; ox <= R; ox++){ let sum = 0;
+      for (let t = 0; t < pts.length; t += 3){ const sx = Math.round(pts[t+1] + ox), sy = Math.round(pts[t+2] + oy); if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue; sum += pts[t] * b[sy * W + sx]; }
+      sum -= pen * Math.sqrt(ox * ox + oy * oy) * energy / 50; if (!ox && !oy) zero = sum; if (sum > best){ best = sum; bx = ox; by = oy; } }
+    const k = j * gx + i; dx[k] = bx; dy[k] = by; conf[k] = energy > 25 && best > zero ? 1 : 0.15; }
+  const med = (src) => { const out = new Float32Array(src.length); for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++){ const v = [];
+      for (let yy = Math.max(0, j - 1); yy <= Math.min(gy - 1, j + 1); yy++) for (let xx = Math.max(0, i - 1); xx <= Math.min(gx - 1, i + 1); xx++) v.push(src[yy * gx + xx]);
+      v.sort((p, q) => p - q); out[j * gx + i] = v[v.length >> 1]; } return out; };
+  let fx = med(dx), fy = med(dy);
+  for (let it = 0; it < 3; it++){ const nx = new Float32Array(fx.length), ny = new Float32Array(fy.length);
+    for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++){ let sx = 0, sy = 0, sw = 0;
+      for (let yy = Math.max(0, j - 1); yy <= Math.min(gy - 1, j + 1); yy++) for (let xx = Math.max(0, i - 1); xx <= Math.min(gx - 1, i + 1); xx++){ const k = yy * gx + xx, wt = conf[k] * (k === j * gx + i ? 2 : 1); sx += fx[k] * wt; sy += fy[k] * wt; sw += wt; }
+      nx[j * gx + i] = sx / sw; ny[j * gx + i] = sy / sw; }
+    fx = nx; fy = ny; }
+  return (x, y) => { const u = x / f / G, v = y / f / G, i0 = Math.max(0, Math.min(gx - 2, Math.floor(u))), j0 = Math.max(0, Math.min(gy - 2, Math.floor(v))), tu = Math.min(1, Math.max(0, u - i0)), tv = Math.min(1, Math.max(0, v - j0));
+    const k = j0 * gx + i0, ix = (fx[k] * (1 - tu) + fx[k+1] * tu) * (1 - tv) + (fx[k+gx] * (1 - tu) + fx[k+gx+1] * tu) * tv, iy = (fy[k] * (1 - tu) + fy[k+1] * tu) * (1 - tv) + (fy[k+gx] * (1 - tu) + fy[k+gx+1] * tu) * tv;
+    const m = base(x, y); return [m[0] + ix * f, m[1] + iy * f]; };
+}
+function localWarp(lineG, origG, w, h, al){
+  const cx = w / 2, cy = h / 2, glob = (x, y) => [cx + al.s * (x - cx) + al.tx * w, cy + al.s * (y - cy) + al.ty * h];
+  const l1 = warpLevel(lineG, origG, w, h, glob, 300, 20, 9, 18, 0.6);
+  const l2 = warpLevel(lineG, origG, w, h, l1, 600, 18, 5, 16, 0.5);
+  return warpLevel(lineG, origG, w, h, l2, Math.min(1000, w), 18, 3, 14, 0.4);
+}
 const hueSort = (A, B) => { const a = rgb2hsl(...A), b = rgb2hsl(...B);
   const ka = a[1] < .14 ? -1 : Math.floor(a[0] * 12) % 12, kb = b[1] < .14 ? -1 : Math.floor(b[0] * 12) % 12; return ka !== kb ? ka - kb : a[2] - b[2]; };
 async function lineArtProject(lineSrc, origSrc, lv, step){
@@ -543,7 +581,17 @@ async function lineArtProject(lineSrc, origSrc, lv, step){
     x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); return c; };
   const LC = mk(lineSrc), OC = mk(origSrc), lg = grayOf(LC), od = OC.getContext('2d').getImageData(0, 0, w, h).data, og = grayOf(OC);
   step && step('Encaixando as cores…'); await wait(20);
-  const al = alignToLines(lg, og, w, h);
+  const al = alignToLines(lg, og, w, h), lw = localWarp(lg, og, w, h, al);
+  const mx = new Float32Array(n), my = new Float32Array(n), cx0 = w / 2, cy0 = h / 2;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2){ const m = lw(x, y), ddx = m[0] - x, ddy = m[1] - y;
+    for (let yy = y; yy < Math.min(h, y + 2); yy++) for (let xx = x; xx < Math.min(w, x + 2); xx++){ const i = yy * w + xx;
+      mx[i] = Math.min(w - 1, Math.max(0, xx + ddx)); my[i] = Math.min(h - 1, Math.max(0, yy + ddy)); } }
+  // foto original moldada ao desenho da IA
+  const WC = document.createElement('canvas'); WC.width = w; WC.height = h; const wx = WC.getContext('2d'), wimg = wx.createImageData(w, h), wd = wimg.data;
+  for (let i = 0; i < n; i++){ const X = mx[i], Y = my[i], x0 = Math.min(w - 2, X | 0), y0 = Math.min(h - 2, Y | 0), tx = X - x0, ty = Y - y0, q = (y0 * w + x0) * 4;
+    for (let ch = 0; ch < 3; ch++) wd[i*4+ch] = (od[q+ch] * (1 - tx) + od[q+4+ch] * tx) * (1 - ty) + (od[q+w*4+ch] * (1 - tx) + od[q+w*4+4+ch] * tx) * ty;
+    wd[i*4+3] = 255; }
+  wx.putImageData(wimg, 0, 0);
   // linhas
   const lab = new Uint8Array(n), sk = new Uint8Array(n);
   for (let i = 0; i < n; i++){ const g = lg[i]; if (g < 170) lab[i] = 255; let a = (240 - g) / 180; sk[i] = a <= 0 ? 0 : a >= 1 ? 255 : Math.round(a * 255); }
@@ -567,11 +615,8 @@ async function lineArtProject(lineSrc, origSrc, lv, step){
   const {comp, count} = components(lab, w, h), inkM = new Uint8Array(n); for (let i = 0; i < n; i++) inkM[i] = lab[i] === 255 ? 1 : 0;
   const dist = chamfer(inkM, w, h), votes = new Float32Array(count * k), hasCore = new Uint8Array(count);
   for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0 && dist[i] >= 3) hasCore[c] = 1; }
-  const cx = w / 2, cy = h / 2;
   for (let i = 0; i < n; i++){ const c = comp[i]; if (c < 0 || (hasCore[c] && dist[i] < 3)) continue;
-    const x = i % w, y = (i / w) | 0;
-    const ox = Math.min(w - 1, Math.max(0, Math.round(cx + al.s * (x - cx) + al.tx * w))), oy = Math.min(h - 1, Math.max(0, Math.round(cy + al.s * (y - cy) + al.ty * h)));
-    votes[c * k + qOf[oy * w + ox]] += 1; }
+    votes[c * k + qOf[Math.round(my[i]) * w + Math.round(mx[i])]] += 1; }
   const rq = new Uint8Array(count);
   for (let c = 0; c < count; c++){ let bq = 0, bv = -1; for (let q = 0; q < k; q++) if (votes[c * k + q] > bv){ bv = votes[c * k + q]; bq = q; } rq[c] = bq; }
   // paleta só com as cores usadas
@@ -582,7 +627,7 @@ async function lineArtProject(lineSrc, origSrc, lv, step){
   for (let c = 0; c < count; c++) rq[c] = Math.max(0, idx[rq[c]]);
   for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0) lab[i] = rq[c]; }
   const r = {v:5, w, h, lab, sk, lines:-1, pal:pal.map(p => p.c), rid:comp, rq};
-  r.src = renderFlat(r).toDataURL('image/jpeg', 0.92);
+  r.photo = WC; r.src = WC.toDataURL('image/jpeg', 0.93);        // ao pintar aparece a foto original (moldada ao desenho)
   return r;
 }
 // desenho pronto: cores lisas + linhas por cima
