@@ -8,9 +8,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 /* ---------------- níveis ---------------- */
 const LINES = {
   0: {name:'Nenhuma', info:'só as divisões'},
-  1: {name:'Leves',   info:'traço clarinho', gam:1.5},
-  2: {name:'Normais', info:'como desenho a lápis', gam:2.2},
-  3: {name:'Fortes',  info:'traço bem marcado', gam:3.4}
+  1: {name:'Leves',   info:'só o principal', gam:2.8},
+  2: {name:'Normais', info:'livro de colorir', gam:4.5},
+  3: {name:'Fortes',  info:'mais detalhes', gam:6.5}
 };
 const LEVELS = {
   facil:   {name:'Fácil',   info:'14 cores · áreas grandes', A:1100, colors:14, minFrac:1/450,  blur:6, maj:3},
@@ -389,7 +389,8 @@ async function imageToProject(src, lv, seed, step, linesOpt = 2, mergeT = 14){
     return ka !== kb ? ka - kb : a[2] - b[2]; });
   const map = new Uint8Array(256).fill(255); used.forEach((u, i) => map[u.q] = i);
   for (let i = 0; i < n; i++) lab[i] = map[lab[i]];
-  return {v:3, w, h, lab, sk, lines:linesOpt, pal:used.map(u => u.c), src:cvs.toDataURL('image/jpeg', 0.95)};
+  smoothLabels(lab, w, h, 2);
+  return {v:4, w, h, lab, sk, lines:linesOpt, pal:used.map(u => u.c), src:cvs.toDataURL('image/jpeg', 0.95)};
 }
 
 function detectLines(src){
@@ -400,6 +401,61 @@ function detectLines(src){
   for (let i = 0; i < w * h; i++) Y[i] = (0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2]) / 255;
   const sk = sketchLines(Y, w, h, 700, LINES[2].gam); let k = 0; for (let i = 0; i < sk.length; i++) if (sk[i] > 128) k++;
   return k / sk.length < 0.03 ? 3 : 2;       // imagem clarinha/pouco traço: linhas fortes
+}
+
+/* ---------------- traço limpo (estilo livro de colorir) ---------------- */
+// distância (em pixels, aproximada) até o pixel marcado mais próximo
+function chamfer(mask, W, H){
+  const N = W * H, d = new Float32Array(N), D2 = Math.SQRT2;
+  for (let i = 0; i < N; i++) d[i] = mask[i] ? 0 : 1e9;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ const i = y * W + x; let v = d[i]; if (!v) continue;
+    if (x > 0 && d[i-1] + 1 < v) v = d[i-1] + 1;
+    if (y > 0){ if (d[i-W] + 1 < v) v = d[i-W] + 1; if (x > 0 && d[i-W-1] + D2 < v) v = d[i-W-1] + D2; if (x < W - 1 && d[i-W+1] + D2 < v) v = d[i-W+1] + D2; }
+    d[i] = v; }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--){ const i = y * W + x; let v = d[i]; if (!v) continue;
+    if (x < W - 1 && d[i+1] + 1 < v) v = d[i+1] + 1;
+    if (y < H - 1){ if (d[i+W] + 1 < v) v = d[i+W] + 1; if (x < W - 1 && d[i+W+1] + D2 < v) v = d[i+W+1] + D2; if (x > 0 && d[i+W-1] + D2 < v) v = d[i+W-1] + D2; }
+    d[i] = v; }
+  return d;
+}
+// alisa as bordas entre as áreas (cada cor desfocada; vence a mais forte em cada pixel)
+function smoothLabels(lab, w, h, r){
+  const n = w * h, K = 256, x0 = new Int32Array(K).fill(w), x1 = new Int32Array(K).fill(-1), y0 = new Int32Array(K).fill(h), y1 = new Int32Array(K).fill(-1);
+  for (let i = 0; i < n; i++){ const q = lab[i]; if (q === 255) continue; const x = i % w, y = (i / w) | 0;
+    if (x < x0[q]) x0[q] = x; if (x > x1[q]) x1[q] = x; if (y < y0[q]) y0[q] = y; if (y > y1[q]) y1[q] = y; }
+  const best = new Float32Array(n).fill(-1), out = lab.slice(), m = 3 * r + 1;
+  for (let q = 0; q < 255; q++){ if (x1[q] < 0) continue;
+    const ax = Math.max(0, x0[q] - m), bx = Math.min(w - 1, x1[q] + m), ay = Math.max(0, y0[q] - m), by = Math.min(h - 1, y1[q] + m), bw = bx - ax + 1, bh = by - ay + 1;
+    let t = new Float32Array(bw * bh);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (lab[(ay + y) * w + ax + x] === q) t[y * bw + x] = 1;
+    for (let k = 0; k < 3; k++) t = boxMean(t, bw, bh, r);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++){ const v = t[y * bw + x], i = (ay + y) * w + ax + x;
+      if (v > best[i] && lab[i] !== 255){ best[i] = v; out[i] = q; } } }
+  lab.set(out);
+}
+// traço do desenho limpo: só os riscos firmes, em preto, com borda suave; tira manchas e sujeirinha
+function cleanInk(sk, W, H){
+  const N = W * H, sc = W / 2600; let s = new Float32Array(N); for (let i = 0; i < N; i++) s[i] = sk[i];
+  for (let k = 0; k < 3; k++) s = boxMean(s, W, H, 1);
+  const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = s[i] > 122 ? 1 : 0;
+  const L = label8(m, W, H), minC = 60 * sc * sc, minS = W / 70, keep = new Uint8Array(N);
+  for (let i = 0; i < N; i++){ const c = L.id[i]; if (c >= 0 && L.cnt[c] >= minC && Math.max(L.bw[c], L.bh[c]) >= minS) keep[i] = 1; }
+  const near = boxSum(Float32Array.from(keep), W, H, 2), out = new Uint8Array(N);
+  for (let i = 0; i < N; i++){ if (near[i] < 0.5) continue; let a = (s[i] - 95) / 55; out[i] = a <= 0 ? 0 : a >= 1 ? 255 : Math.round(a * 255); }
+  return out;
+}
+// linhas entre áreas: finas; entre cores bem diferentes: contorno mais grosso. Devolve opacidade 0..255
+function regionLines(ids, W, H, regCol, live, pal){
+  const N = W * H, L = pal.map(c => rgb2lab(...c)), K = pal.length, strong = new Uint8Array(K * K);
+  for (let a = 0; a < K; a++) for (let b = 0; b < K; b++){ const d0 = L[a][0] - L[b][0], d1 = L[a][1] - L[b][1], d2 = L[a][2] - L[b][2]; strong[a * K + b] = d0*d0 + d1*d1 + d2*d2 > 900 ? 1 : 0; }
+  const bd = new Uint8Array(N), st = new Uint8Array(N);
+  const mark = (i, j) => { const a = ids[i], b = ids[j]; if (a === b || a < 0 || b < 0 || !live[a] || !live[b]) return;
+    bd[i] = bd[j] = 1; if (strong[regCol[a] * K + regCol[b]]) st[i] = st[j] = 1; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){ const i = y * W + x; if (x < W - 1) mark(i, i + 1); if (y < H - 1) mark(i, i + W); }
+  const dT = chamfer(bd, W, H), dS = chamfer(st, W, H), thick = Math.max(1.4, 1.9 * W / 2600), out = new Uint8Array(N);
+  for (let i = 0; i < N; i++){ let a = Math.min(1, Math.max(0, 0.9 - dT[i])) * 0.85, b = Math.min(1, Math.max(0, thick + 0.5 - (dS[i] + 0.5)));
+    const v = a > b ? a : b; if (v > 0) out[i] = Math.round(v * 255); }
+  return out;
 }
 
 /* ---------------- pacote do catálogo (.pbn) ----------------
@@ -423,11 +479,14 @@ async function unpackProject(bytes){
 }
 /* prévia simples da página em branco (usada pelo site) */
 function previewPage(r, maxW = 900){
-  const w = r.w, h = r.h, L = r.lab, sk = r.sk, c = document.createElement('canvas'); c.width = w; c.height = h;
+  let w = r.w, h = r.h, L = r.lab, sk = r.sk;
+  if (r.v >= 4 && Math.max(w, h) < 1800){ const u = upsampleProject(r, 2); L = u.lab; sk = u.sk; w = u.W; h = u.H; }
+  const N = w * h, ids = new Int32Array(N); for (let i = 0; i < N; i++) ids[i] = L[i] === 255 ? -1 : L[i];
+  const live = new Uint8Array(256).fill(1), regCol = new Uint8Array(256); for (let q = 0; q < 256; q++) regCol[q] = q;
+  const ed = regionLines(ids, w, h, regCol, live, r.pal), ink = r.v >= 4 && sk ? cleanInk(sk, w, h) : sk;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d'), im = x.createImageData(w, h), d = im.data;
-  for (let i = 0; i < w * h; i++){ const xx = i % w, v = L[i];
-    const e = (xx > 0 && L[i-1] !== v) || (xx < w - 1 && L[i+1] !== v) || (i >= w && L[i-w] !== v) || (i + w < w * h && L[i+w] !== v);
-    let g = e ? 190 : 255; if (sk && sk[i]) g = Math.round(g * (1 - sk[i] / 255) + 30 * sk[i] / 255);
+  for (let i = 0; i < N; i++){ const a = Math.max(ed[i], ink ? ink[i] : 0), g = Math.round(255 - a * (255 - 30) / 255);
     d[i*4] = d[i*4+1] = d[i*4+2] = g; d[i*4+3] = 255; }
   x.putImageData(im, 0, 0);
   if (w <= maxW) return c;
