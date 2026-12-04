@@ -45,6 +45,14 @@ input:focus,select:focus,button:focus-visible{outline:3px solid #9fd3ad;outline-
 @keyframes sp{to{transform:rotate(360deg)}}
 .msg{margin-top:10px;font-size:15px;min-height:22px}
 .msg.ok{color:var(--acc)}.msg.err{color:var(--red)}
+.lineart{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px;padding:12px 14px;border-radius:14px;background:#f4f6f7}
+.recolor{margin-top:10px;padding:12px;border-radius:14px;background:#f4f6f7}
+.rcpal{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.rcpal button{width:40px;height:40px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #c7cdd2}
+.rcpal button.on{box-shadow:0 0 0 3px var(--ink)}
+.rcpal label{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;cursor:pointer}
+.rcpal input[type=color]{width:44px;height:40px;border:0;padding:0;background:none;cursor:pointer}
+#pvImg.pick{cursor:crosshair}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .chips button{padding:8px 14px;border-radius:20px;background:#eef1f3;font-weight:600;font-size:14px;min-height:38px}
 .chips button.on{background:var(--ink);color:#fff}
@@ -90,10 +98,19 @@ details[open] summary{margin-bottom:6px}
     <label class="drop" id="drop"><input type="file" id="file" accept="image/*" hidden>
       <b>Escolher imagem</b><span>ou arraste a imagem aqui</span></label>
     <div id="editor" hidden>
-      <div class="seg" id="tabs" style="margin-top:14px"><button data-v="page" class="on">Prévia do desenho</button><button data-v="orig">Imagem original</button></div>
+      <div class="lineart" id="laBox">
+        <div><b>Desenho em linhas</b> <span class="small" id="laInfo">opcional · feito por IA a partir desta imagem</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" id="laAdd" type="button">Adicionar desenho em linhas</button><button class="btn red" id="laDel" type="button" hidden>Remover</button></div>
+        <input type="file" id="laFile" accept="image/*" hidden>
+      </div>
+      <div class="seg" id="tabs" style="margin-top:14px"><button data-v="page" class="on">Prévia do desenho</button><button data-v="flat" id="tabFlat" hidden>Pintado</button><button data-v="orig">Imagem original</button></div>
       <div class="pv"><img id="pvImg" alt="Prévia"><div class="pvload" id="pvLoad"><div class="spin"></div>Gerando prévia…</div></div>
-      <div class="lbl">Detalhe</div><div class="opts" id="lvOpts"></div>
-      <div class="lbl">Linhas do desenho</div><div class="opts" id="lnOpts"></div>
+      <div class="recolor" id="rcBox" hidden>
+        <div class="small" id="rcMsg">Toque numa área do desenho pintado para trocar a cor dela.</div>
+        <div class="rcpal" id="rcPal" hidden></div>
+      </div>
+      <div class="lbl" id="lvLbl">Detalhe</div><div class="opts" id="lvOpts"></div>
+      <div id="lnWrap"><div class="lbl">Linhas do desenho</div><div class="opts" id="lnOpts"></div></div>
       <div class="row">
         <div><div class="lbl">Nome</div><input type="text" id="name" maxlength="40"></div>
         <div><div class="lbl">Categoria</div><select id="cat"></select></div>
@@ -169,7 +186,7 @@ $('#cSave').onclick = async () => {
 function setStat(ok){ const s = $('#cfgStat'); s.textContent = ok ? 'conectado' : 'não configurado'; s.classList.toggle('off', !ok); }
 
 /* ---------- novo desenho ---------- */
-let src = null, level = 'medio', lines = 2, auto = 2, tab = 'page', job = 0, cache = null, seed = 0;
+let src = null, level = 'medio', lines = 2, auto = 2, tab = 'page', job = 0, cache = null, seed = 0, lineArt = null, selRegion = -1;
 function opts(box, items, cur, pick, autoKey){
   box.innerHTML = '';
   for (const [k, v] of items){ const b = document.createElement('button'); b.type = 'button'; if (String(k) === String(cur)) b.className = 'on';
@@ -181,19 +198,67 @@ function renderOpts(){
   opts($('#lnOpts'), Object.entries(LINES), lines, k => { lines = +k; renderOpts(); preview(); }, auto);
 }
 $('#cat').innerHTML = CATS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-const key = () => level + '|' + lines;
+const key = () => level + '|' + (lineArt ? 'L' + lineArt.id : lines);
 async function compute(){
   if (cache && cache.key === key()) return cache.r;
-  const r = await imageToProject(src.canvas, LEVELS[level], seed, null, lines, 26);
-  cache = {key:key(), r, page:previewPage(r).toDataURL('image/jpeg', .9)}; return r;
+  const r = lineArt ? await lineArtProject(lineArt.canvas, src.canvas, LEVELS[level]) : await imageToProject(src.canvas, LEVELS[level], seed, null, lines, 42);
+  cache = {key:key(), r, page:previewPage(r).toDataURL('image/jpeg', .9), flat:r.v === 5 ? renderFlat(r).toDataURL('image/jpeg', .9) : null}; return r;
 }
 async function preview(){
   const j = ++job; showPv(); $('#pvLoad').classList.add('on'); await wait(30);
   try{ await compute(); }catch(e){ console.error(e); msg('#pMsg', 'Erro ao gerar a prévia.', 'err'); }
   if (j === job){ $('#pvLoad').classList.remove('on'); showPv(); }
 }
-function showPv(){ $('#pvImg').src = tab === 'orig' || !cache || cache.key !== key() ? src.preview : cache.page; }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { tab = b.dataset.v; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); showPv(); });
+function showPv(){
+  if (!src){ $('#rcBox').hidden = true; return; }
+  const ok = cache && cache.key === key(), img = $('#pvImg');
+  if (tab === 'orig' || !ok) img.src = src.preview; else if (tab === 'flat' && cache.flat) img.src = cache.flat; else { if (!cache.page) cache.page = previewPage(cache.r).toDataURL('image/jpeg', .9); img.src = cache.page; }
+  const editing = !!lineArt && tab === 'flat' && ok; img.classList.toggle('pick', editing); $('#rcBox').hidden = !editing;
+}
+function setTabUI(t){ tab = t; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.v === t)); showPv(); }
+function lineUI(){
+  $('#tabFlat').hidden = !lineArt; $('#laDel').hidden = !lineArt; $('#lnWrap').hidden = !!lineArt;
+  $('#laAdd').textContent = lineArt ? 'Trocar desenho em linhas' : 'Adicionar desenho em linhas';
+  $('#laInfo').textContent = lineArt ? 'usando as linhas da IA · as cores vêm da imagem original' : 'opcional · feito por IA a partir desta imagem';
+  if (!lineArt && tab === 'flat') setTabUI('page');
+}
+function loadCanvas(file, max){ return new Promise((res, rej) => { const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => { const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c); };
+  img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); }; img.src = url; }); }
+$('#laAdd').onclick = () => $('#laFile').click();
+$('#laFile').onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !src) return;
+  try{ const c = await loadCanvas(f, 2000);
+    if (Math.abs(c.width / c.height - src.canvas.width / src.canvas.height) > 0.08) msg('#pMsg', 'Atenção: o desenho em linhas tem formato diferente da imagem original; as cores podem sair deslocadas.', 'err');
+    else msg('#pMsg', '');
+    lineArt = {canvas:c, id:Date.now()}; selRegion = -1; lineUI(); setTabUI('flat'); preview(); }
+  catch(err){ msg('#pMsg', 'Não consegui abrir o desenho em linhas.', 'err'); } };
+$('#laDel').onclick = () => { lineArt = null; selRegion = -1; lineUI(); preview(); };
+const hexOf = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+function renderRcPal(){
+  const box = $('#rcPal'), r = cache && cache.r; box.innerHTML = ''; if (!r || selRegion < 0){ box.hidden = true; return; } box.hidden = false;
+  r.pal.forEach((c, q) => { const b = document.createElement('button'); b.type = 'button'; b.style.background = hexOf(c); b.title = 'Cor ' + (q + 1);
+    if (r.rq[selRegion] === q) b.className = 'on'; b.onclick = () => applyColor(q); box.append(b); });
+  const lab = document.createElement('label'), inp = document.createElement('input'); inp.type = 'color'; inp.value = hexOf(r.pal[r.rq[selRegion]] || [255, 255, 255]);
+  inp.onchange = () => { const h = inp.value, c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); if (r.pal.length >= 250) return; r.pal.push(c); applyColor(r.pal.length - 1); };
+  lab.append(inp, document.createTextNode('Outra cor')); box.append(lab);
+}
+function applyColor(q){
+  const r = cache.r; recolorRegion(r, selRegion, q);
+  cache.flat = renderFlat(r).toDataURL('image/jpeg', .9); cache.page = null; showPv(); renderRcPal();
+  $('#rcMsg').textContent = 'Cor trocada. Toque em outra área ou escolha outra cor.';
+}
+$('#pvImg').addEventListener('click', e => {
+  if (!lineArt || tab !== 'flat' || !cache || cache.key !== key()) return;
+  const r = cache.r, img = $('#pvImg'), rect = img.getBoundingClientRect();
+  const x = Math.floor((e.clientX - rect.left) / rect.width * r.w), y = Math.floor((e.clientY - rect.top) / rect.height * r.h);
+  if (x < 0 || y < 0 || x >= r.w || y >= r.h) return;
+  let c = r.rid[y * r.w + x];
+  if (c < 0){ for (let d = 1; d <= 6 && c < 0; d++) for (const [dx, dy] of [[d,0],[-d,0],[0,d],[0,-d]]){ const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < r.w && yy < r.h && r.rid[yy * r.w + xx] >= 0){ c = r.rid[yy * r.w + xx]; break; } } }
+  if (c < 0) return; selRegion = c; $('#rcMsg').textContent = 'Área selecionada: escolha a cor certa.'; renderRcPal();
+});
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTabUI(b.dataset.v));
 
 function openImage(file){
   const url = URL.createObjectURL(file), img = new Image();
@@ -201,7 +266,7 @@ function openImage(file){
     const s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-    src = {canvas:c, preview:c.toDataURL('image/jpeg', .85)}; seed = Math.floor(Math.random() * 1e9); cache = null; tab = 'page';
+    src = {canvas:c, preview:c.toDataURL('image/jpeg', .85)}; seed = Math.floor(Math.random() * 1e9); cache = null; tab = 'page'; lineArt = null; selRegion = -1; lineUI();
     document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.v === 'page'));
     try{ auto = detectLines(c); }catch(e){ auto = 2; } lines = auto;
     $('#name').value = (file.name || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 40);
@@ -216,7 +281,7 @@ $('#file').onchange = e => { const f = e.target.files && e.target.files[0]; if (
 ['dragenter', 'dragover'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
 ['dragleave', 'drop'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.remove('over'); }));
 $('#drop').addEventListener('drop', e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) openImage(f); });
-$('#cancel').onclick = () => { src = null; cache = null; job++; $('#editor').hidden = true; };
+$('#cancel').onclick = () => { src = null; cache = null; lineArt = null; job++; $('#editor').hidden = true; lineUI(); };
 
 const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'desenho';
 function jpegBytes(canvas, q){ return new Promise(res => canvas.toBlob(b => b.arrayBuffer().then(a => res(new Uint8Array(a))), 'image/jpeg', q)); }
@@ -230,14 +295,15 @@ $('#pub').onclick = async () => {
     msg('#pMsg', 'Preparando o desenho…'); const r = await compute();
     const id = slug(name) + '-' + Date.now().toString(36), cat = $('#cat').value;
     const files = {data:`dados/${id}.pbn`, img:`imagens/${id}.jpg`, thumb:`miniaturas/${id}.jpg`};
+    if (r.v === 5){ compactPalette(r); r.src = renderFlat(r).toDataURL('image/jpeg', 0.92); }
     const pg = previewPage(r, 360);
     msg('#pMsg', 'Enviando (1 de 4)…'); await putFile(files.data, await packProject(r), 'Desenho ' + name);
     msg('#pMsg', 'Enviando (2 de 4)…'); await putFile(files.img, dataUrlBytes(r.src), 'Imagem ' + name);
     msg('#pMsg', 'Enviando (3 de 4)…'); await putFile(files.thumb, await jpegBytes(pg, .85), 'Miniatura ' + name);
     msg('#pMsg', 'Enviando (4 de 4)…');
-    await editCatalog(c => { c.itens = c.itens || []; c.itens.unshift({id, nome:name, cat, nivel:level, linhas:lines, w:r.w, h:r.h, adicionado:Date.now(), arquivos:files}); }, 'Publica ' + name);
+    await editCatalog(c => { c.itens = c.itens || []; c.itens.unshift({id, nome:name, cat, nivel:level, linhas:r.v === 5 ? 'ia' : lines, w:r.w, h:r.h, adicionado:Date.now(), arquivos:files}); }, 'Publica ' + name);
     msg('#pMsg', `"${name}" publicado em ${catName(cat)}. Aparece no app na próxima vez que ele abrir.`, 'ok');
-    $('#editor').hidden = true; src = null; cache = null; refresh();
+    $('#editor').hidden = true; src = null; cache = null; lineArt = null; lineUI(); refresh();
   }catch(e){ console.error(e); msg('#pMsg', 'Erro ao publicar (' + e.message + '). Tente de novo.', 'err'); }
   btn.disabled = false;
 };

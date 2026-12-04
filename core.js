@@ -2,7 +2,9 @@
    Este MESMO arquivo é usado pelo app (assets/www/core.js) e pelo site de administração (catálogo).
    Se mudar aqui, copie para os dois lugares. */
 'use strict';
-const PBN_CORE_VERSION = 3;
+const PBN_CORE_VERSION = 4;
+const MERGE_INK = {T:0, frac:0.3, wL:0.45};
+let SMOOTH_R = 4;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------------- níveis ---------------- */
@@ -282,6 +284,34 @@ function compStats(lab, w, h, dist){
 }
 const isLiveArea = (size, maxD) => size >= 40 && maxD >= 12;
 // junta áreas vizinhas de cor parecida (degradês viram uma área só)
+// junta áreas vizinhas quando a divisa entre elas NÃO é uma linha do desenho (sombra, brilho, aura, degradê)
+function mergeByInk(lab, w, h, Cn, inkM, T, frac){
+  const n = w * h, {comp, sizes, count} = components(lab, w, h);
+  const cl = new Uint8Array(count); for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0) cl[c] = lab[i]; }
+  const pairs = new Map();
+  const add = (a, b, inked) => { if (a > b){ const t = a; a = b; b = t; } const key = a * count + b; let v = pairs.get(key); if (!v){ v = [0, 0]; pairs.set(key, v); } v[0]++; if (inked) v[1]++; };
+  for (let i = 0; i < n; i++){ const a = comp[i]; if (a < 0) continue; const x = i % w;
+    if (x < w - 1){ const b = comp[i+1]; if (b >= 0 && b !== a) add(a, b, inkM[i] || inkM[i+1]); }
+    if (i + w < n){ const b = comp[i+w]; if (b >= 0 && b !== a) add(a, b, inkM[i] || inkM[i+w]); } }
+  // sombra/luz muda mais o claro-escuro que a cor: o claro-escuro pesa menos
+  const dE = (p, q) => { const x = (Cn[p*3] - Cn[q*3]) * MERGE_INK.wL, y = Cn[p*3+1] - Cn[q*3+1], z = Cn[p*3+2] - Cn[q*3+2]; return Math.sqrt(x*x + y*y + z*z); };
+  const list = []; for (const [key, v] of pairs){ const a = Math.floor(key / count), b = key % count; list.push([a, b, v[0], v[1], dE(cl[a], cl[b])]); }
+  list.sort((p, q) => p[4] - q[4]);
+  const par = Int32Array.from({length:count}, (_, i) => i), sz = Float64Array.from(sizes);
+  const find = a => { while (par[a] !== a){ par[a] = par[par[a]]; a = par[a]; } return a; };
+  const rootCol = new Uint8Array(cl);
+  for (const [a, b, tot, ink] of list){
+    if (ink > tot * frac) continue;
+    const ra = find(a), rb = find(b); if (ra === rb) continue;
+    const d = dE(rootCol[ra], rootCol[rb]); if (d >= T) continue;
+    const sa = sz[ra], sb = sz[rb];
+    if (Math.min(sa, sb) > n * 0.04 && d > T * 0.6) continue;      // duas áreas grandes: só se forem quase da mesma cor
+    if (sa + sb > n * 0.35 && d > T * 0.4) continue;                 // não deixa virar uma área gigante
+    const [big, small] = sz[ra] >= sz[rb] ? [ra, rb] : [rb, ra];
+    par[small] = big; sz[big] += sz[small];
+  }
+  for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0) lab[i] = rootCol[find(c)]; }
+}
 function mergeSimilar(lab, w, h, Cn, T){
   const n = w * h, {comp, sizes, count} = components(lab, w, h);
   const cl = new Uint8Array(count); for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0) cl[c] = lab[i]; }
@@ -371,6 +401,13 @@ async function imageToProject(src, lv, seed, step, linesOpt = 2, mergeT = 14){
   step && step('Numerando as áreas…'); await wait(20);
   cleanupArt(lab, w, h, k, Math.max(25, Math.round(n * lv.minFrac)));
   if (mergeT > 0){ mergeSimilar(lab, w, h, Cn, mergeT); cleanupArt(lab, w, h, k, Math.max(25, Math.round(n * lv.minFrac))); }
+  if (MERGE_INK.T > 0){ // divisas sem traço do desenho somem (sombras e degradês viram uma área só)
+    const g = LN.gam ? sk : sketchLines(Y, w, h, lv.A, LINES[2].gam), im = new Uint8Array(n);
+    let gs = new Float32Array(n); for (let i = 0; i < n; i++) gs[i] = g[i]; gs = boxMean(gs, w, h, 1);
+    for (let i = 0; i < n; i++) if (gs[i] > 110) im[i] = 1;
+    const dil = boxSum(Float32Array.from(im), w, h, 2); for (let i = 0; i < n; i++) im[i] = dil[i] > 0.5 ? 1 : 0;
+    mergeByInk(lab, w, h, Cn, im, MERGE_INK.T, MERGE_INK.frac); cleanupArt(lab, w, h, k, Math.max(25, Math.round(n * lv.minFrac)));
+  }
   { // cores que só sobraram em pedacinhos viram a cor mais parecida que tem área de verdade
     const {comp, sizes, count, maxD} = compStats(lab, w, h, new Uint16Array(n)), liveL = new Uint8Array(k);
     for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0 && isLiveArea(sizes[c], maxD[c])) liveL[lab[i]] = 1; }
@@ -389,7 +426,7 @@ async function imageToProject(src, lv, seed, step, linesOpt = 2, mergeT = 14){
     return ka !== kb ? ka - kb : a[2] - b[2]; });
   const map = new Uint8Array(256).fill(255); used.forEach((u, i) => map[u.q] = i);
   for (let i = 0; i < n; i++) lab[i] = map[lab[i]];
-  smoothLabels(lab, w, h, 2);
+  smoothLabels(lab, w, h, SMOOTH_R);
   return {v:4, w, h, lab, sk, lines:linesOpt, pal:used.map(u => u.c), src:cvs.toDataURL('image/jpeg', 0.95)};
 }
 
@@ -438,7 +475,7 @@ function cleanInk(sk, W, H){
   const N = W * H, sc = W / 2600; let s = new Float32Array(N); for (let i = 0; i < N; i++) s[i] = sk[i];
   for (let k = 0; k < 3; k++) s = boxMean(s, W, H, 1);
   const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = s[i] > 122 ? 1 : 0;
-  const L = label8(m, W, H), minC = 60 * sc * sc, minS = W / 70, keep = new Uint8Array(N);
+  const L = label8(m, W, H), minC = 90 * sc * sc, minS = W / 45, keep = new Uint8Array(N);
   for (let i = 0; i < N; i++){ const c = L.id[i]; if (c >= 0 && L.cnt[c] >= minC && Math.max(L.bw[c], L.bh[c]) >= minS) keep[i] = 1; }
   const near = boxSum(Float32Array.from(keep), W, H, 2), out = new Uint8Array(N);
   for (let i = 0; i < N; i++){ if (near[i] < 0.5) continue; let a = (s[i] - 95) / 55; out[i] = a <= 0 ? 0 : a >= 1 ? 255 : Math.round(a * 255); }
@@ -456,6 +493,120 @@ function regionLines(ids, W, H, regCol, live, pal){
   for (let i = 0; i < N; i++){ let a = Math.min(1, Math.max(0, 0.9 - dT[i])) * 0.85, b = Math.min(1, Math.max(0, thick + 0.5 - (dS[i] + 0.5)));
     const v = a > b ? a : b; if (v > 0) out[i] = Math.round(v * 255); }
   return out;
+}
+
+/* ---------------- modo "desenho em linhas" (linhas prontas feitas por IA) ----------------
+   As áreas vêm das linhas; as cores vêm da imagem original (encaixada por cima das linhas). */
+function grayOf(canvas){
+  const x = canvas.getContext('2d', {willReadFrequently:true}), d = x.getImageData(0, 0, canvas.width, canvas.height).data, n = canvas.width * canvas.height, g = new Float32Array(n);
+  for (let i = 0; i < n; i++) g[i] = 0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2];
+  return g;
+}
+function shrinkTo(src, w, h, W, H){ // média de blocos (para o encaixe)
+  const out = new Float32Array(W * H), cnt = new Float32Array(W * H);
+  for (let y = 0; y < h; y++){ const Y = Math.min(H - 1, (y * H / h) | 0);
+    for (let x = 0; x < w; x++){ const o = Y * W + Math.min(W - 1, (x * W / w) | 0); out[o] += src[y * w + x]; cnt[o]++; } }
+  for (let i = 0; i < W * H; i++) out[i] /= cnt[i] || 1; return out;
+}
+function sobelMag(Y, w, h){
+  const m = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++){ const i = y * w + x;
+    const gx = (Y[i-w+1] + 2 * Y[i+1] + Y[i+w+1]) - (Y[i-w-1] + 2 * Y[i-1] + Y[i+w-1]);
+    const gy = (Y[i+w-1] + 2 * Y[i+w] + Y[i+w+1]) - (Y[i-w-1] + 2 * Y[i-w] + Y[i-w+1]); m[i] = Math.sqrt(gx * gx + gy * gy); }
+  return m;
+}
+// acha escala e deslocamento que encaixam a imagem original nas linhas da IA
+function alignToLines(lineG, origG, w, h){
+  const prep = (W) => { const H = Math.max(8, Math.round(h * W / w));
+    let a = shrinkTo(lineG, w, h, W, H); for (let i = 0; i < a.length; i++) a[i] = 255 - a[i]; a = boxMean(a, W, H, 1);
+    let b = sobelMag(shrinkTo(origG, w, h, W, H), W, H); b = boxMean(b, W, H, 1);
+    const norm = v => { let m = 0; for (const t of v) m += t; m /= v.length; let sd = 0; for (let i = 0; i < v.length; i++){ v[i] -= m; sd += v[i] * v[i]; } sd = Math.sqrt(sd / v.length) || 1; for (let i = 0; i < v.length; i++) v[i] /= sd; };
+    norm(a); norm(b); return {a, b, W, H}; };
+  const score = (P, s, tx, ty, step) => { const {a, b, W, H} = P, cx = W / 2, cy = H / 2; let sum = 0, k = 0;
+    for (let y = 0; y < H; y += step){ const oy = Math.round(cy + s * (y - cy) + ty); if (oy < 0 || oy >= H) continue;
+      for (let x = 0; x < W; x += step){ const ox = Math.round(cx + s * (x - cx) + tx); if (ox < 0 || ox >= W) continue; sum += a[y * W + x] * b[oy * W + ox]; k++; } }
+    return k ? sum / k : -1e9; };
+  const P1 = prep(110); let best = {v:-1e9, s:1, tx:0, ty:0};
+  const R1 = Math.round(P1.W * 0.12);
+  for (let s = 0.84; s <= 1.161; s += 0.02) for (let ty = -R1; ty <= R1; ty++) for (let tx = -R1; tx <= R1; tx++){
+    const v = score(P1, s, tx, ty, 2); if (v > best.v) best = {v, s, tx, ty}; }
+  const P2 = prep(300), f = P2.W / P1.W; let b2 = {v:-1e9, s:best.s, tx:best.tx * f, ty:best.ty * f};
+  for (let s = best.s - 0.02; s <= best.s + 0.021; s += 0.005) for (let ty = Math.round(best.ty * f) - 4; ty <= Math.round(best.ty * f) + 4; ty++) for (let tx = Math.round(best.tx * f) - 4; tx <= Math.round(best.tx * f) + 4; tx++){
+    const v = score(P2, s, tx, ty, 2); if (v > b2.v) b2 = {v, s, tx, ty}; }
+  return {s:b2.s, tx:b2.tx / P2.W, ty:b2.ty / P2.H};
+}
+const hueSort = (A, B) => { const a = rgb2hsl(...A), b = rgb2hsl(...B);
+  const ka = a[1] < .14 ? -1 : Math.floor(a[0] * 12) % 12, kb = b[1] < .14 ? -1 : Math.floor(b[0] * 12) % 12; return ka !== kb ? ka - kb : a[2] - b[2]; };
+async function lineArtProject(lineSrc, origSrc, lv, step){
+  const sc = Math.min(1, 2000 / Math.max(lineSrc.width, lineSrc.height)), w = Math.round(lineSrc.width * sc), h = Math.round(lineSrc.height * sc), n = w * h;
+  const mk = (src) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', {willReadFrequently:true});
+    x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); return c; };
+  const LC = mk(lineSrc), OC = mk(origSrc), lg = grayOf(LC), od = OC.getContext('2d').getImageData(0, 0, w, h).data, og = grayOf(OC);
+  step && step('Encaixando as cores…'); await wait(20);
+  const al = alignToLines(lg, og, w, h);
+  // linhas
+  const lab = new Uint8Array(n), sk = new Uint8Array(n);
+  for (let i = 0; i < n; i++){ const g = lg[i]; if (g < 170) lab[i] = 255; let a = (240 - g) / 180; sk[i] = a <= 0 ? 0 : a >= 1 ? 255 : Math.round(a * 255); }
+  // paleta da imagem original (cores suavizadas)
+  step && step('Separando as cores…'); await wait(20);
+  const B = new Uint8Array(n * 3), C = new Float32Array(n);
+  for (let ch = 0; ch < 3; ch++){ for (let i = 0; i < n; i++) C[i] = od[i*4+ch]; const S = boxMean(C, w, h, 2); for (let i = 0; i < n; i++) B[i*3+ch] = Math.round(S[i]); }
+  const k = Math.min(lv.colors + 4, 60), hist = new Int32Array(32768);
+  for (let i = 0; i < n; i++) hist[((B[i*3] >> 3) << 10) | ((B[i*3+1] >> 3) << 5) | (B[i*3+2] >> 3)]++;
+  const bins = []; for (let q = 0; q < 32768; q++) if (hist[q]) bins.push(q);
+  const Lb = new Float32Array(bins.length * 3), Wt = new Float32Array(bins.length);
+  bins.forEach((q, j) => { const l = rgb2lab(((q >> 10) << 3) + 4, (((q >> 5) & 31) << 3) + 4, ((q & 31) << 3) + 4); Lb[j*3] = l[0]; Lb[j*3+1] = l[1]; Lb[j*3+2] = l[2]; Wt[j] = Math.pow(hist[q], 0.6); });
+  const Cn = kmeansW(Lb, Wt, bins.length, k, rng(12345)), qOf = new Uint8Array(n), cache = new Int16Array(32768).fill(-1);
+  const sum = new Float64Array(k * 3), cnt = new Float64Array(k);
+  for (let i = 0; i < n; i++){ const key = ((B[i*3] >> 3) << 10) | ((B[i*3+1] >> 3) << 5) | (B[i*3+2] >> 3); let q = cache[key];
+    if (q < 0){ const l = rgb2lab(((key >> 10) << 3) + 4, (((key >> 5) & 31) << 3) + 4, ((key & 31) << 3) + 4); let bd = 1e18; q = 0;
+      for (let c = 0; c < k; c++){ const a = l[0] - Cn[c*3], b = l[1] - Cn[c*3+1], e = l[2] - Cn[c*3+2], dd = a*a + b*b + e*e; if (dd < bd){ bd = dd; q = c; } } cache[key] = q; }
+    qOf[i] = q; sum[q*3] += od[i*4]; sum[q*3+1] += od[i*4+1]; sum[q*3+2] += od[i*4+2]; cnt[q]++; }
+  // áreas = brancos entre as linhas; cada uma pega a cor que mais aparece na imagem original naquele lugar
+  step && step('Pintando as áreas…'); await wait(20);
+  const {comp, count} = components(lab, w, h), inkM = new Uint8Array(n); for (let i = 0; i < n; i++) inkM[i] = lab[i] === 255 ? 1 : 0;
+  const dist = chamfer(inkM, w, h), votes = new Float32Array(count * k), hasCore = new Uint8Array(count);
+  for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0 && dist[i] >= 3) hasCore[c] = 1; }
+  const cx = w / 2, cy = h / 2;
+  for (let i = 0; i < n; i++){ const c = comp[i]; if (c < 0 || (hasCore[c] && dist[i] < 3)) continue;
+    const x = i % w, y = (i / w) | 0;
+    const ox = Math.min(w - 1, Math.max(0, Math.round(cx + al.s * (x - cx) + al.tx * w))), oy = Math.min(h - 1, Math.max(0, Math.round(cy + al.s * (y - cy) + al.ty * h)));
+    votes[c * k + qOf[oy * w + ox]] += 1; }
+  const rq = new Uint8Array(count);
+  for (let c = 0; c < count; c++){ let bq = 0, bv = -1; for (let q = 0; q < k; q++) if (votes[c * k + q] > bv){ bv = votes[c * k + q]; bq = q; } rq[c] = bq; }
+  // paleta só com as cores usadas
+  const used = new Uint8Array(k); for (let c = 0; c < count; c++) used[rq[c]] = 1;
+  let pal = []; const idx = new Int16Array(k).fill(-1);
+  for (let q = 0; q < k; q++) if (used[q] && cnt[q]) pal.push({q, c:[0, 1, 2].map(j => Math.round(sum[q*3+j] / cnt[q]))});
+  pal.sort((A, B2) => hueSort(A.c, B2.c)); pal.forEach((p, j) => idx[p.q] = j);
+  for (let c = 0; c < count; c++) rq[c] = Math.max(0, idx[rq[c]]);
+  for (let i = 0; i < n; i++){ const c = comp[i]; if (c >= 0) lab[i] = rq[c]; }
+  const r = {v:5, w, h, lab, sk, lines:-1, pal:pal.map(p => p.c), rid:comp, rq};
+  r.src = renderFlat(r).toDataURL('image/jpeg', 0.92);
+  return r;
+}
+// desenho pronto: cores lisas + linhas por cima
+function renderFlat(r){
+  const w = r.w, h = r.h, n = w * h, L = r.lab, base = L.slice();
+  for (let pass = 0; pass < 8; pass++){ let left = 0; const nx = base.slice();
+    for (let i = 0; i < n; i++){ if (base[i] !== 255) continue; const x = i % w; let v = 255;
+      if (x > 0 && base[i-1] !== 255) v = base[i-1]; else if (x < w - 1 && base[i+1] !== 255) v = base[i+1]; else if (i >= w && base[i-w] !== 255) v = base[i-w]; else if (i + w < n && base[i+w] !== 255) v = base[i+w];
+      if (v !== 255) nx[i] = v; else left++; }
+    base.set(nx); if (!left) break; }
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h), d = im.data;
+  for (let i = 0; i < n; i++){ const p = base[i] === 255 ? [255, 255, 255] : r.pal[base[i]], a = (r.sk ? r.sk[i] : 0) / 255;
+    d[i*4] = p[0] * (1 - a) + 26 * a; d[i*4+1] = p[1] * (1 - a) + 26 * a; d[i*4+2] = p[2] * (1 - a) + 26 * a; d[i*4+3] = 255; }
+  x.putImageData(im, 0, 0); return c;
+}
+// troca a cor de uma área (site); devolve o índice da área tocada
+function recolorRegion(r, c, q){ r.rq[c] = q; for (let i = 0; i < r.w * r.h; i++) if (r.rid[i] === c) r.lab[i] = q; }
+// tira da paleta as cores que não sobraram em nenhuma área
+function compactPalette(r){
+  const used = new Uint8Array(256); for (let i = 0; i < r.lab.length; i++) if (r.lab[i] !== 255) used[r.lab[i]] = 1;
+  const map = new Uint8Array(256).fill(255), pal = []; r.pal.forEach((p, q) => { if (used[q]){ map[q] = pal.length; pal.push(p); } });
+  for (let i = 0; i < r.lab.length; i++) if (r.lab[i] !== 255) r.lab[i] = map[r.lab[i]];
+  if (r.rq) for (let c = 0; c < r.rq.length; c++) r.rq[c] = map[r.rq[c]] === 255 ? 0 : map[r.rq[c]];
+  r.pal = pal;
 }
 
 /* ---------------- pacote do catálogo (.pbn) ----------------
@@ -483,7 +634,7 @@ function previewPage(r, maxW = 900){
   if (r.v >= 4 && Math.max(w, h) < 1800){ const u = upsampleProject(r, 2); L = u.lab; sk = u.sk; w = u.W; h = u.H; }
   const N = w * h, ids = new Int32Array(N); for (let i = 0; i < N; i++) ids[i] = L[i] === 255 ? -1 : L[i];
   const live = new Uint8Array(256).fill(1), regCol = new Uint8Array(256); for (let q = 0; q < 256; q++) regCol[q] = q;
-  const ed = regionLines(ids, w, h, regCol, live, r.pal), ink = r.v >= 4 && sk ? cleanInk(sk, w, h) : sk;
+  const ed = regionLines(ids, w, h, regCol, live, r.pal), ink = r.v === 4 && sk ? cleanInk(sk, w, h) : sk;
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d'), im = x.createImageData(w, h), d = im.data;
   for (let i = 0; i < N; i++){ const a = Math.max(ed[i], ink ? ink[i] : 0), g = Math.round(255 - a * (255 - 30) / 255);
