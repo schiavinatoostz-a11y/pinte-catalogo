@@ -2,6 +2,21 @@
  "versao": 1,
  "itens": [
   {
+   "id": "emma-frost-mxal4kev",
+   "nome": "Emma Frost",
+   "cat": "herois",
+   "nivel": "expert",
+   "linhas": "ia",
+   "w": 1024,
+   "h": 1535,
+   "adicionado": 1796485583467,
+   "arquivos": {
+    "data": "dados/emma-frost-mxal4kev.pbn",
+    "img": "imagens/emma-frost-mxal4kev.jpg",
+    "thumb": "miniaturas/emma-frost-mxal4kev.jpg"
+   }
+  },
+  {
    "id": "gogeta-super-saiyajin-4-gt-mxal1ltj",
    "nome": "Gogeta Super Saiyajin 4 (GT)",
    "cat": "animes",
@@ -47,5 +62,5 @@
    }
   }
  ],
- "atualizado": 1796485443956
+ "atualizado": 1796485583467
 }
