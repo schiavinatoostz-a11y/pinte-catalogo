@@ -2,6 +2,21 @@
  "versao": 1,
  "itens": [
   {
+   "id": "gogeta-super-saiyajin-4-gt-mxal1ltj",
+   "nome": "Gogeta Super Saiyajin 4 (GT)",
+   "cat": "animes",
+   "nivel": "expert",
+   "linhas": "ia",
+   "w": 941,
+   "h": 1672,
+   "adicionado": 1796485443956,
+   "arquivos": {
+    "data": "dados/gogeta-super-saiyajin-4-gt-mxal1ltj.pbn",
+    "img": "imagens/gogeta-super-saiyajin-4-gt-mxal1ltj.jpg",
+    "thumb": "miniaturas/gogeta-super-saiyajin-4-gt-mxal1ltj.jpg"
+   }
+  },
+  {
    "id": "gotenks-super-saiyajin-3-mxakxo5b",
    "nome": "Gotenks Super Saiyajin 3",
    "cat": "animes",
@@ -32,5 +47,5 @@
    }
   }
  ],
- "atualizado": 1796485328195
+ "atualizado": 1796485443956
 }
