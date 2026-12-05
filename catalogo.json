@@ -2,6 +2,21 @@
  "versao": 1,
  "itens": [
   {
+   "id": "vergil-devil-may-cry-mxal9mdi",
+   "nome": "Vergil (Devil May Cry)",
+   "cat": "outros",
+   "nivel": "expert",
+   "linhas": "ia",
+   "w": 1024,
+   "h": 1536,
+   "adicionado": 1796485817169,
+   "arquivos": {
+    "data": "dados/vergil-devil-may-cry-mxal9mdi.pbn",
+    "img": "imagens/vergil-devil-may-cry-mxal9mdi.jpg",
+    "thumb": "miniaturas/vergil-devil-may-cry-mxal9mdi.jpg"
+   }
+  },
+  {
    "id": "emma-frost-mxal4kev",
    "nome": "Emma Frost",
    "cat": "herois",
@@ -62,5 +77,5 @@
    }
   }
  ],
- "atualizado": 1796485583467
+ "atualizado": 1796485817169
 }
