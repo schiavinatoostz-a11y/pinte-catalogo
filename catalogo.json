@@ -2,6 +2,21 @@
  "versao": 1,
  "itens": [
   {
+   "id": "goku-e-vegeta-mxakne4g",
+   "nome": "Goku e Vegeta",
+   "cat": "animes",
+   "nivel": "expert",
+   "linhas": "ia",
+   "w": 1054,
+   "h": 1492,
+   "adicionado": 1796484780991,
+   "arquivos": {
+    "data": "dados/goku-e-vegeta-mxakne4g.pbn",
+    "img": "imagens/goku-e-vegeta-mxakne4g.jpg",
+    "thumb": "miniaturas/goku-e-vegeta-mxakne4g.jpg"
+   }
+  },
+  {
    "id": "goku-super-saiyajin-3-mx3xn376",
    "nome": "Goku Super Saiyajin 3",
    "cat": "animes",
@@ -122,5 +137,5 @@
    }
   }
  ],
- "atualizado": 1796083338760
+ "atualizado": 1796484780991
 }
