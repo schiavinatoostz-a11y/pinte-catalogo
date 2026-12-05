@@ -30,22 +30,7 @@
     "img": "imagens/goku-e-vegeta-mxakne4g.jpg",
     "thumb": "miniaturas/goku-e-vegeta-mxakne4g.jpg"
    }
-  },
-  {
-   "id": "9ede12fb889faa85386656baad6026-mx2e9bs7",
-   "nome": "Broly",
-   "cat": "animes",
-   "nivel": "dificil",
-   "linhas": 3,
-   "w": 1071,
-   "h": 1500,
-   "adicionado": 1795990315988,
-   "arquivos": {
-    "data": "dados/9ede12fb889faa85386656baad6026-mx2e9bs7.pbn",
-    "img": "imagens/9ede12fb889faa85386656baad6026-mx2e9bs7.jpg",
-    "thumb": "miniaturas/9ede12fb889faa85386656baad6026-mx2e9bs7.jpg"
-   }
   }
  ],
- "atualizado": 1796485325083
+ "atualizado": 1796485328195
 }
