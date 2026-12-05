@@ -201,17 +201,19 @@ function renderOpts(){
 $('#cat').innerHTML = CATS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 const key = () => level + '|' + (lineArt ? 'L' + lineArt.id : lines);
 async function compute(){
-  if (cache && cache.key === key()) return cache.r;
+  const k = key(), la = lineArt, ln = lines, lvl = level, sr = src;
+  if (cache && cache.key === k) return cache.r;
   let r;
-  if (lineArt) r = await lineArtProject(lineArt.canvas, src.canvas, LEVELS[level]);
-  else if (lines === 9){
-    if (!src.ai){ msg('#pMsg', 'Desenhando as linhas com IA… na primeira vez pode levar até 1 minuto.');
-      try{ src.ai = await aiLineArt(src.canvas, new URL('ia/', location.href).href); msg('#pMsg', ''); }
-      catch(e){ console.error(e); msg('#pMsg', 'A IA de linhas não carregou (' + e.message + '). Usando as linhas normais.', 'err'); lines = 2; renderOpts(); lineUI(); } }
-    r = lines === 9 ? await lineArtProject(src.ai, src.canvas, LEVELS[level], null, true) : await imageToProject(src.canvas, LEVELS[level], seed, null, lines, 42);
+  if (la) r = await lineArtProject(la.canvas, sr.canvas, LEVELS[lvl]);
+  else if (ln === 9){
+    if (!sr.ai){ msg('#pMsg', 'Desenhando as linhas com IA… na primeira vez pode levar até 1 minuto.');
+      try{ sr.ai = await aiLineArt(sr.canvas, new URL('ia/', location.href).href); msg('#pMsg', ''); }
+      catch(e){ console.error(e); msg('#pMsg', 'A IA de linhas não carregou (' + e.message + '). Usando as linhas normais.', 'err'); lines = 2; renderOpts(); lineUI(); return compute(); } }
+    r = await lineArtProject(sr.ai, sr.canvas, LEVELS[lvl], null, true);
   }
-  else r = await imageToProject(src.canvas, LEVELS[level], seed, null, lines, 42);
-  cache = {key:key(), r, page:previewPage(r).toDataURL('image/jpeg', .9), flat:r.v === 5 ? renderFlat(r).toDataURL('image/jpeg', .9) : null, done:r.v === 5 ? r.src : null}; return r;
+  else r = await imageToProject(sr.canvas, LEVELS[lvl], seed, null, ln, 42);
+  if (src !== sr || key() !== k) return compute();      // mudou algo enquanto calculava: refaz com o que está escolhido agora
+  cache = {key:k, r, page:previewPage(r).toDataURL('image/jpeg', .9), flat:r.v === 5 ? renderFlat(r).toDataURL('image/jpeg', .9) : null, done:r.v === 5 ? r.src : null}; return r;
 }
 async function preview(){
   const j = ++job; showPv(); $('#pvLoad').classList.add('on'); await wait(30);
