@@ -2,6 +2,21 @@
  "versao": 1,
  "itens": [
   {
+   "id": "gogeta-super-saiyajin-4-gt-mxaldw5y",
+   "nome": "Gogeta Super Saiyajin 4 (GT)",
+   "cat": "animes",
+   "nivel": "expert",
+   "linhas": "ia",
+   "w": 941,
+   "h": 1672,
+   "adicionado": 1796486016280,
+   "arquivos": {
+    "data": "dados/gogeta-super-saiyajin-4-gt-mxaldw5y.pbn",
+    "img": "imagens/gogeta-super-saiyajin-4-gt-mxaldw5y.jpg",
+    "thumb": "miniaturas/gogeta-super-saiyajin-4-gt-mxaldw5y.jpg"
+   }
+  },
+  {
    "id": "vergil-devil-may-cry-mxal9mdi",
    "nome": "Vergil (Devil May Cry)",
    "cat": "outros",
@@ -77,5 +92,5 @@
    }
   }
  ],
- "atualizado": 1796485817169
+ "atualizado": 1796486016280
 }
