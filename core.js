@@ -605,20 +605,22 @@ async function lineArtProject(lineSrc, origSrc, lv, step, aligned){
   const sc = Math.min(1, 2000 / Math.max(lineSrc.width, lineSrc.height)), w = Math.round(lineSrc.width * sc), h = Math.round(lineSrc.height * sc), n = w * h;
   const mk = (src) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', {willReadFrequently:true});
     x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); return c; };
-  const LC = mk(lineSrc), OC = mk(origSrc), lg = grayOf(LC), od = OC.getContext('2d').getImageData(0, 0, w, h).data, og = grayOf(OC);
+  let LC = mk(lineSrc); const OC = mk(origSrc), od = OC.getContext('2d').getImageData(0, 0, w, h).data, og = grayOf(OC);
+  let lg = grayOf(LC);
   step && step('Encaixando as cores…'); await wait(20);
+  // a FOTO nunca é alterada: quem se ajusta é o desenho em linhas (só escala e posição, sem deformar)
+  if (!aligned){
+    const al = alignToLines(lg, og, w, h), cx = w / 2, cy = h / 2;
+    const T = document.createElement('canvas'); T.width = w; T.height = h; const tx = T.getContext('2d');
+    tx.fillStyle = '#fff'; tx.fillRect(0, 0, w, h); tx.imageSmoothingQuality = 'high';
+    // ponto do desenho (x) cai na foto em c + s·(x − c) + t
+    tx.setTransform(al.s, 0, 0, al.s, cx * (1 - al.s) + al.tx * w, cy * (1 - al.s) + al.ty * h);
+    tx.drawImage(LC, 0, 0); tx.setTransform(1, 0, 0, 1, 0, 0);
+    LC = T; lg = grayOf(LC);
+  }
   const mx = new Float32Array(n), my = new Float32Array(n);
-  if (aligned){ for (let i = 0; i < n; i++){ mx[i] = i % w; my[i] = (i / w) | 0; } }
-  else { const al = alignToLines(lg, og, w, h), lw = localWarp(lg, og, w, h, al), cx0 = w / 2, cy0 = h / 2;
-  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2){ const m = lw(x, y), ddx = m[0] - x, ddy = m[1] - y;
-    for (let yy = y; yy < Math.min(h, y + 2); yy++) for (let xx = x; xx < Math.min(w, x + 2); xx++){ const i = yy * w + xx;
-      mx[i] = Math.min(w - 1, Math.max(0, xx + ddx)); my[i] = Math.min(h - 1, Math.max(0, yy + ddy)); } } }
-  // foto original moldada ao desenho da IA
-  const WC = document.createElement('canvas'); WC.width = w; WC.height = h; const wx = WC.getContext('2d'), wimg = wx.createImageData(w, h), wd = wimg.data;
-  for (let i = 0; i < n; i++){ const X = mx[i], Y = my[i], x0 = Math.min(w - 2, X | 0), y0 = Math.min(h - 2, Y | 0), tx = X - x0, ty = Y - y0, q = (y0 * w + x0) * 4;
-    for (let ch = 0; ch < 3; ch++) wd[i*4+ch] = (od[q+ch] * (1 - tx) + od[q+4+ch] * tx) * (1 - ty) + (od[q+w*4+ch] * (1 - tx) + od[q+w*4+4+ch] * tx) * ty;
-    wd[i*4+3] = 255; }
-  wx.putImageData(wimg, 0, 0);
+  for (let i = 0; i < n; i++){ mx[i] = i % w; my[i] = (i / w) | 0; }
+  const WC = OC;      // foto original, intacta
   // linhas
   const lab = new Uint8Array(n), sk = new Uint8Array(n);
   for (let i = 0; i < n; i++){ const g = lg[i]; if (g < 170) lab[i] = 255; let a = (240 - g) / 180; sk[i] = a <= 0 ? 0 : a >= 1 ? 255 : Math.round(a * 255); }
