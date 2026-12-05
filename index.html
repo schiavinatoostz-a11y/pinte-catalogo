@@ -77,7 +77,7 @@ details[open] summary{margin-bottom:6px}
 <body>
 <header>
   <svg class="logo" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#1f8a3b"/><path d="M8 34 L20 14 L28 26 L32 20 L40 34Z" fill="#ffca28"/><circle cx="34" cy="13" r="5" fill="#ff7043"/></svg>
-  <h1>Catálogo do Pinte por Números</h1>
+  <h1>Catálogo do Pinte por Números <span class="small">versão 2.9</span></h1>
 </header>
 <div class="wrap">
 
@@ -104,6 +104,7 @@ details[open] summary{margin-bottom:6px}
         <input type="file" id="laFile" accept="image/*" hidden>
       </div>
       <div class="seg" id="tabs" style="margin-top:14px"><button data-v="page" class="on">Prévia do desenho</button><button data-v="flat" id="tabFlat" hidden>Cores dos números</button><button data-v="done" id="tabDone" hidden>Como fica pronto</button><button data-v="orig">Imagem original</button></div>
+      <div class="small" id="usando" style="margin:0 0 6px;font-weight:700"></div>
       <div class="pv"><img id="pvImg" alt="Prévia"><div class="pvload" id="pvLoad"><div class="spin"></div>Gerando prévia…</div></div>
       <div class="recolor" id="rcBox" hidden>
         <div class="small" id="rcMsg">Estas são as cores dos números. Se alguma estiver errada, toque na área e escolha a cor certa.</div>
@@ -130,8 +131,8 @@ details[open] summary{margin-bottom:6px}
   </section>
 </div>
 
-<script src="ia/ort.wasm.min.js"></script>
-<script src="core.js"></script>
+<script src="ia/ort.wasm.min.js?v=29"></script>
+<script src="core.js?v=29"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -221,11 +222,13 @@ async function preview(){
   if (j === job){ $('#pvLoad').classList.remove('on'); showPv(); }
 }
 function showPv(){
+  usando();
   if (!src){ $('#rcBox').hidden = true; return; }
   const ok = cache && cache.key === key(), img = $('#pvImg');
   if (tab === 'orig' || !ok) img.src = src.preview; else if (tab === 'flat' && cache.flat) img.src = cache.flat; else if (tab === 'done' && cache.done) img.src = cache.done; else { if (!cache.page) cache.page = previewPage(cache.r).toDataURL('image/jpeg', .9); img.src = cache.page; }
   const editing = ok && cache.r.v === 5 && tab === 'flat'; img.classList.toggle('pick', editing); $('#rcBox').hidden = !editing;
 }
+function usando(){ const u = $('#usando'); if (u) u.textContent = lineArt ? 'Usando: o desenho em linhas que você adicionou' : lines === 9 ? 'Usando: linhas feitas pela IA do site' : 'Usando: linhas automáticas'; }
 function setTabUI(t){ tab = t; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.v === t)); showPv(); }
 function lineUI(){
   const v5 = !!lineArt || lines === 9; $('#tabFlat').hidden = !v5; $('#tabDone').hidden = !v5; $('#laDel').hidden = !lineArt; $('#lnWrap').hidden = !!lineArt;
