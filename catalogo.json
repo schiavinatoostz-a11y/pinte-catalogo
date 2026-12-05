@@ -32,21 +32,6 @@
    }
   },
   {
-   "id": "goku-mx3x2qvo",
-   "nome": "Goku",
-   "cat": "animes",
-   "nivel": "expert",
-   "linhas": 3,
-   "w": 953,
-   "h": 1700,
-   "adicionado": 1796082388461,
-   "arquivos": {
-    "data": "dados/goku-mx3x2qvo.pbn",
-    "img": "imagens/goku-mx3x2qvo.jpg",
-    "thumb": "miniaturas/goku-mx3x2qvo.jpg"
-   }
-  },
-  {
    "id": "f5f4d556c4fcad754990a85ae8b8a4-mx2em5ja",
    "nome": "Wolverine",
    "cat": "herois",
@@ -77,5 +62,5 @@
    }
   }
  ],
- "atualizado": 1796485302812
+ "atualizado": 1796485323551
 }
