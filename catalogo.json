@@ -32,21 +32,6 @@
    }
   },
   {
-   "id": "gogeta-super-saiyajin-4-mx3xcetn",
-   "nome": "Gogeta Super Saiyajin 4",
-   "cat": "animes",
-   "nivel": "expert",
-   "linhas": 3,
-   "w": 953,
-   "h": 1700,
-   "adicionado": 1796082850302,
-   "arquivos": {
-    "data": "dados/gogeta-super-saiyajin-4-mx3xcetn.pbn",
-    "img": "imagens/gogeta-super-saiyajin-4-mx3xcetn.jpg",
-    "thumb": "miniaturas/gogeta-super-saiyajin-4-mx3xcetn.jpg"
-   }
-  },
-  {
    "id": "goku-mx3x2qvo",
    "nome": "Goku",
    "cat": "animes",
@@ -122,5 +107,5 @@
    }
   }
  ],
- "atualizado": 1796485294022
+ "atualizado": 1796485296044
 }
