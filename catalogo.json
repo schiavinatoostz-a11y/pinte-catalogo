@@ -75,22 +75,7 @@
     "img": "imagens/9ede12fb889faa85386656baad6026-mx2e9bs7.jpg",
     "thumb": "miniaturas/9ede12fb889faa85386656baad6026-mx2e9bs7.jpg"
    }
-  },
-  {
-   "id": "98b15d2eb9a5c97e173a58556d53f7-mx2e4km7",
-   "nome": "Homem-Aranha Noir",
-   "cat": "herois",
-   "nivel": "dificil",
-   "linhas": 3,
-   "w": 990,
-   "h": 1500,
-   "adicionado": 1795990093747,
-   "arquivos": {
-    "data": "dados/98b15d2eb9a5c97e173a58556d53f7-mx2e4km7.pbn",
-    "img": "imagens/98b15d2eb9a5c97e173a58556d53f7-mx2e4km7.jpg",
-    "thumb": "miniaturas/98b15d2eb9a5c97e173a58556d53f7-mx2e4km7.jpg"
-   }
   }
  ],
- "atualizado": 1796485298546
+ "atualizado": 1796485302812
 }
