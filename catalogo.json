@@ -2,21 +2,6 @@
  "versao": 1,
  "itens": [
   {
-   "id": "goku-super-saiyajin-3-mxbywra5",
-   "nome": "Goku Super Saiyajin 3",
-   "cat": "animes",
-   "nivel": "expert",
-   "linhas": "ia",
-   "w": 736,
-   "h": 1318,
-   "adicionado": 1796569197685,
-   "arquivos": {
-    "data": "dados/goku-super-saiyajin-3-mxbywra5.pbn",
-    "img": "imagens/goku-super-saiyajin-3-mxbywra5.jpg",
-    "thumb": "miniaturas/goku-super-saiyajin-3-mxbywra5.jpg"
-   }
-  },
-  {
    "id": "gogeta-super-saiyajin-4-gt-mxaldw5y",
    "nome": "Gogeta Super Saiyajin 4 (GT)",
    "cat": "animes",
@@ -107,5 +92,5 @@
    }
   }
  ],
- "atualizado": 1796569197685
+ "atualizado": 1796570707513
 }
